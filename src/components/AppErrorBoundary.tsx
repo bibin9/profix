@@ -23,7 +23,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode; inline?: 
       <div className={this.props.inline ? 'app-error app-error-inline' : 'app-error'} role="alert" data-testid="app-error">
         <div className="card app-error-card">
           <h2>{this.state.reloading ? 'Loading the new version…' : stale ? 'A new version is available' : 'This screen could not be shown'}</h2>
-          <p className="muted">{stale ? 'PROfix was updated while this page was open. Reload to continue. Nothing you saved is lost.' : 'Something went wrong while drawing this screen. Reload to try again. Nothing you saved is lost.'}</p>
+          <p className="muted">{stale ? 'PROfixs was updated while this page was open. Reload to continue. Nothing you saved is lost.' : 'Something went wrong while drawing this screen. Reload to try again. Nothing you saved is lost.'}</p>
           {!this.state.reloading && <button type="button" className="btn btn-primary" onClick={() => location.reload()} data-testid="app-error-reload">Reload</button>}
         </div>
       </div>

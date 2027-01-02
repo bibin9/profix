@@ -178,7 +178,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click a number on the board to open the report or list behind it.' },
       { do: 'Leave it open to watch the day.', see: 'New sales, receipts and stock movements posted by anyone show by themselves within a minute.' },
       { do: 'Click a big button to go straight to that screen. The buttons show only screens your role can open.' },
-      { do: 'Company Insights, your dashboard, All Reports, All Transactions and All Masters are at the bottom. The PROfix logo and the Home tab on a phone always bring you back here.' },
+      { do: 'Company Insights, your dashboard, All Reports, All Transactions and All Masters are at the bottom. The PROfixs logo and the Home tab on a phone always bring you back here.' },
     ] },
   ], flows: ['low-stock'] },
   'reports:insights': { purpose: 'The owner\'s view of the business: sales, margin, money owed both ways, stock and what needs attention, compared with the period before.', steps: [
@@ -189,7 +189,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'AI highlights', clicks: [{ do: 'The purple strip shows the AI features chosen for your industry. Click one to try it.' }] },
   ], tips: ['Choose a branch at the top to see the same page for one branch only.'], terms: ['Receivables', 'Payables', 'Gross margin'] },
-  'reports:assist': { purpose: 'PROfix Assist, the built-in AI. Ask questions in plain words, tell it to do something (such as prepare a quote), let it read documents, match the bank and forecast cash.', steps: [
+  'reports:assist': { purpose: 'PROfixs Assist, the built-in AI. Ask questions in plain words, tell it to do something (such as prepare a quote), let it read documents, match the bank and forecast cash.', steps: [
     { title: 'Ask or tell it what to do', clicks: [
       { do: 'Type in the box, for example "Who owes us the most?" or "Create a quote for Corniche with last month\'s prices", and click Ask. Or click one of the sample questions.', see: 'You get the answer with a link to the screen with the detail. For an action, it shows what it will create and asks you to confirm.' },
     ] },
@@ -1059,7 +1059,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Open Received, choose an e-invoice and click Make the bill.', see: 'The bill opens filled in and matched to your order, with the points to check at the top.' },
       { do: 'Check it, click Save, then Submit. Mark a credit note as dealt with once the return is recorded, or set aside one that is not yours.' },
     ] },
-  ], tips: ['Check the Customer readiness tab before go-live: each customer needs a 15-digit TRN and an emirate.', 'The demo ASP sandbox answers inside the browser. In production PROfix connects to your chosen ASP from its server.'],
+  ], tips: ['Check the Customer readiness tab before go-live: each customer needs a 15-digit TRN and an emirate.', 'The demo ASP sandbox answers inside the browser. In production PROfixs connects to your chosen ASP from its server.'],
   flows: ['month-end'], terms: ['E-invoicing', 'ASP', 'Peppol', 'PINT AE', 'FTA', 'TRN'] },
   'finance:corporate-tax': { purpose: 'An estimate of UAE corporate tax for the year: 0% on the first AED 375,000 of taxable income and 9% above.', steps: [
     { title: 'Check and book', clicks: [
@@ -1226,7 +1226,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'crm:contacts': { purpose: 'The people you deal with at each customer and supplier. Each company can have several contacts; one is the main contact that documents are addressed to.', steps: [
     { title: 'Add a contact', clicks: [
       { do: 'Click New contact, type the name, choose the company they work for and their job title.' },
-      { do: 'Enter their email and mobile. Tick "Agreed to receive offers" only if they said yes.', see: 'Only contacts who agreed are included in campaigns. PROfix keeps the day they agreed and how you know.' },
+      { do: 'Enter their email and mobile. Tick "Agreed to receive offers" only if they said yes.', see: 'Only contacts who agreed are included in campaigns. PROfixs keeps the day they agreed and how you know.' },
       { do: 'Tick "Main contact" if documents should be addressed to them, then click Save contact.' },
     ] },
     { title: 'Keep in touch', clicks: [
@@ -1242,7 +1242,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Write a message, choose email or WhatsApp, then write it or pick a template, and click Send.', see: 'The message is in the conversation, with whether it was sent, delivered or refused.' },
       { do: 'If nothing needs to be written, click No answer needed.', see: 'It is no longer waiting.' },
     ] },
-    { title: 'Keep a message that went outside PROfix', clicks: [
+    { title: 'Keep a message that went outside PROfixs', clicks: [
       { do: 'Click Note one, say who wrote, when and what, and click Save.' },
     ] },
     { title: 'Someone writes from a number you do not know', clicks: [
@@ -1288,7 +1288,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'hr:employees': { purpose: 'One record for everyone who works for you: job, department, manager, salary, documents, their sign-in and whether they sell. Outside agents have their own tab.', steps: [
     { title: 'Find and update', clicks: [
       { do: 'Use the department tabs or the filter. Click a person to open their record.' },
-      { do: 'Add a new employee from their Emirates ID with PROfix Assist › Read a document.' },
+      { do: 'Add a new employee from their Emirates ID with PROfixs Assist › Read a document.' },
     ] },
     { title: 'Add an employee', clicks: [
       { do: 'Click New employee. Type the name as on the passport, the branch, the joining date and the basic salary. Fields marked * are required.' },
@@ -1297,7 +1297,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Let an employee sign in or sell', clicks: [
       { do: 'Open their record and click Edit. Choose who they report to under Reports to.' },
-      { do: 'Tick Can sign in to PROfix. Type a username or an email, choose the role and the branches, and type a starting password.', see: 'They change the password when they first sign in. HR can give every role except Owner and those that manage the system settings.' },
+      { do: 'Tick Can sign in to PROfixs. Type a username or an email, choose the role and the branches, and type a starting password.', see: 'They change the password when they first sign in. HR can give every role except Owner and those that manage the system settings.' },
       { do: 'Tick Sales representative and enter the area, sales branch and monthly target. Click Save changes.', see: 'They can be chosen as the salesman on every sale, under the name on their employee record.' },
     ] },
     { title: 'Stop access when someone leaves', clicks: [
@@ -1817,7 +1817,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:custom-fields': { purpose: 'Add your own fields to customers, items, orders and more, without code.', steps: [
     { title: 'Add a field', clicks: [{ do: 'Choose the record type, then fill in Add a field: name, type, required or not, show in list. Click Add field.' }] },
     { title: 'Fill it in', clicks: [{ do: 'Open the customer, item, order or other record. Under More details click Edit, fill in the fields and click Save.' }] },
-    { title: 'Remove a field', clicks: [{ do: 'Click Remove on its row. What was filled in under it is removed too, so PROfix asks first when records use it.' }] },
+    { title: 'Remove a field', clicks: [{ do: 'Click Remove on its row. What was filled in under it is removed too, so PROfixs asks first when records use it.' }] },
   ] },
   'settings:workflows': { purpose: 'Design approval stages: who approves, in what order, from what amount. Enterprise only.', steps: [
     { title: 'Create a workflow', clicks: [{ do: 'Click New workflow, choose the document, the amount it applies from and add stages with approver roles. Switch it on.' }] },
@@ -1861,7 +1861,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Publish at a set time', clicks: [
       { do: 'Click Publish, write a short note and choose At a set time. Pick the day and the time (UAE time), then click Set the time.', see: 'A line on the screen says when the draft goes live and who set it. Until then nothing changes and the draft cannot be edited.' },
       { do: 'To change your mind, click Change the time, Publish now or Cancel the time on that line.', see: 'Cancel the time keeps the draft, to edit or publish later.' },
-      { do: 'At the set time PROfix checks the setup again and publishes it.', see: 'The bell tells you it is live. If it could not be published, the bell and the screen say why, and the live version stays.' },
+      { do: 'At the set time PROfixs checks the setup again and publishes it.', see: 'The bell tells you it is live. If it could not be published, the bell and the screen say why, and the live version stays.' },
     ] },
     { title: 'Copy a workflow with a file', clicks: [
       { do: 'Click Versions, then Export on a version.', see: 'A file is saved on your computer. It holds the rules and the names they use, and no documents.' },
@@ -1885,11 +1885,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:api': { purpose: 'Connect a web shop, BI tool or partner system with API keys and webhooks. Enterprise only.', steps: [
     { title: 'Connect a system', clicks: [{ do: 'Click New API key and tick only the permissions it needs. Click Add webhook to push events to another system.' }] },
   ] },
-  'settings:email': { purpose: 'Set up the company\'s own mail account so quotations, sales orders, delivery notes, invoices, credit notes, statements and purchase orders are emailed from PROfix, from the company\'s address, with their PDF attached. Until it is set up, Email opens each user\'s own email program.', steps: [
+  'settings:email': { purpose: 'Set up the company\'s own mail account so quotations, sales orders, delivery notes, invoices, credit notes, statements and purchase orders are emailed from PROfixs, from the company\'s address, with their PDF attached. Until it is set up, Email opens each user\'s own email program.', steps: [
     { title: 'Set up the account', clicks: [
       { do: 'Click your provider under Fill in for, or type the mail server, port and security your provider gives.' },
       { do: 'Type the mail user name and password (for Microsoft 365 or Google, an app password), the sender name and the Send from address.', see: 'The password is stored encrypted and is never shown again.' },
-      { do: 'Tick Send emails from PROfix with this account and click Save.', see: 'The badge at the top turns On. The change is in the Audit Log.' },
+      { do: 'Tick Send emails from PROfixs with this account and click Save.', see: 'The badge at the top turns On. The change is in the Audit Log.' },
     ] },
     { title: 'Check it works', clicks: [{ do: 'Type your own address under Send a test email and click Send test email.', see: 'The test email arrives in that inbox. If the mail server refuses, its reason is shown.' }] },
     { title: 'Email a document', clicks: [{ do: 'On a quotation, sales order, delivery note, invoice, credit note, statement or purchase order, click Email (add Cc addresses if wanted), check the address and message, and click Send.', see: 'It goes from the company\'s address with the PDF attached. Open in email still uses your own email program.' }] },
@@ -1901,7 +1901,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'AI Ask (paid add-on, off by default)', clicks: [
       { do: 'Paste the company\'s Anthropic API key and click Save.', see: 'Only the last four characters are shown again. The key is stored encrypted.' },
-      { do: 'Choose the model and the monthly token limit, switch AI Ask On and click Save.', see: 'Anyone who can open reports can now ask questions on PROfix Assist.' },
+      { do: 'Choose the model and the monthly token limit, switch AI Ask On and click Save.', see: 'Anyone who can open reports can now ask questions on PROfixs Assist.' },
       { do: 'To stop it, switch it Off or click Remove key.' },
     ] },
     { title: 'Read supplier bills from a file (off by default)', clicks: [
@@ -1909,9 +1909,9 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Watch the usage', clicks: [{ do: 'AI usage this month shows the tokens used against the limit, by user, and the latest questions.' }] },
   ], mistakes: ['Setting the limit too low. A typical question uses a few thousand tokens.'], flows: ['ai-ask'] },
-  'settings:whatsapp': { purpose: 'Send invoices, quotations, statements and payment reminders to customers on WhatsApp. Connect by hand (your own WhatsApp opens with the message filled in) or through the Meta WhatsApp Cloud API (sent straight from PROfix with the PDF, with delivered and read ticks). Every message is logged.', steps: [
+  'settings:whatsapp': { purpose: 'Send invoices, quotations, statements and payment reminders to customers on WhatsApp. Connect by hand (your own WhatsApp opens with the message filled in) or through the Meta WhatsApp Cloud API (sent straight from PROfixs with the PDF, with delivered and read ticks). Every message is logged.', steps: [
     { title: 'Connect your own WhatsApp Business number (online system)', clicks: [
-      { do: 'Copy the phone number ID, the business account ID, a permanent access token and the app secret from your Meta app into the form, tick Send WhatsApp messages from PROfix, and click Save.', see: 'PROfix asks Meta for the number and shows On beside it.' },
+      { do: 'Copy the phone number ID, the business account ID, a permanent access token and the app secret from your Meta app into the form, tick Send WhatsApp messages from PROfixs, and click Save.', see: 'PROfixs asks Meta for the number and shows On beside it.' },
       { do: 'Enter the callback URL and the verify token shown below the form in Meta, so that answers and delivery reports come in.', see: 'Last heard from WhatsApp shows a time after the first message.' },
       { do: 'Send a test message to your own mobile under Messages.', see: 'It arrives, and the list shows whether it was delivered and read.' },
       { do: 'In CRM Settings, Message templates, click Bring in from Meta. Check Used for on each template: invoice, quotation, statement or one of the three reminders.', see: 'The template is offered in the WhatsApp popup of that document.' },

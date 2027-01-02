@@ -5,7 +5,7 @@ import { Badge, Btn, Field, Modal } from '../../components/ui'
 import { t as tx, tf } from '../../lib/i18n'
 import { removeLinkOnServer, saveLinkOnServer, testLinkOnServer, type OutsideLink, type Setup } from '../../lib/process'
 
-/* Workflow Studio, Phase 3 step 6 (23 Dec): the outside systems PROfix tells when a document reaches a step. The address and the
+/* Workflow Studio, Phase 3 step 6 (23 Dec): the outside systems PROfixs tells when a document reaches a step. The address and the
    key are kept on the server: the key is shown once, when it is made, and the address only as the name of its server. */
 
 /** One outside system. After saving a new one it stays open, to copy the key and send a test. */
@@ -38,8 +38,8 @@ export function LinkPop({ link, onClose, onSaved }: { link?: OutsideLink; onClos
       <Field label="Address to send to" required={!saved} wide hint={saved ? tf('Sends to {host}. Leave empty to keep it.', { host: saved.host }) : tx('The other system gives it to you, often called a webhook address. It starts with https://')}><input type="url" inputMode="url" autoComplete="off" value={f.url} maxLength={1000} placeholder={tx('https://')} onChange={e => setF({ ...f, url: e.target.value })} data-testid="ps-link-url" /></Field>
       <div className="ps-checks"><label className="ps-check"><input type="checkbox" checked={f.details} onChange={() => setF({ ...f, details: !f.details })} data-testid="ps-link-details" /> {tx('Also send the customer, supplier or employee name and the total')}</label>
         {saved && <label className="ps-check"><input type="checkbox" checked={f.active} onChange={() => setF({ ...f, active: !f.active })} data-testid="ps-link-active" /> {tx('Switched on')}</label>}</div>
-      <p className="small muted">{tx('It is always told the kind of document, its number, its branch and what happened. It can change nothing in PROfix.')}</p>
-      {key && <div className="ps-link-key" data-testid="ps-link-key-box"><Field label="Signing key" wide hint={tx('Shown only now. Give it to the other system, so that it can check that a message is from PROfix.')}><input readOnly value={key} onFocus={e => e.target.select()} data-testid="ps-link-key" /></Field><Btn size="sm" icon={<Copy size={14} />} onClick={() => void copy()} data-testid="ps-link-copy">{tx('Copy')}</Btn></div>}
+      <p className="small muted">{tx('It is always told the kind of document, its number, its branch and what happened. It can change nothing in PROfixs.')}</p>
+      {key && <div className="ps-link-key" data-testid="ps-link-key-box"><Field label="Signing key" wide hint={tx('Shown only now. Give it to the other system, so that it can check that a message is from PROfixs.')}><input readOnly value={key} onFocus={e => e.target.select()} data-testid="ps-link-key" /></Field><Btn size="sm" icon={<Copy size={14} />} onClick={() => void copy()} data-testid="ps-link-copy">{tx('Copy')}</Btn></div>}
       {saved && !changed && <div className="ps-acts"><Btn size="sm" icon={<Send size={14} />} disabled={busy} onClick={() => void test()} data-testid="ps-link-test">{tx('Send a test message')}</Btn>
         {!key && <button type="button" className="link small" disabled={busy} onClick={() => void save(true)} data-testid="ps-link-newkey">{tx('Make a new key (the old one stops working)')}</button>}</div>}
       {said && <p className={`small ${said.ok ? 'ps-link-ok' : 'ps-problems'}`} role="status" data-testid="ps-link-said">{said.text}</p>}
@@ -54,7 +54,7 @@ export function LinksPop({ setup, reload, onClose }: { setup: Setup; reload: () 
   const [pop, setPop] = useState<OutsideLink | 'new' | null>(null)
   return <Modal title={tx('Outside systems')} onClose={onClose} actions={<Btn onClick={onClose}>{tx('Close')}</Btn>}>
     <div className="ps-pop" data-testid="ps-links">
-      <p className="small muted">{tx('PROfix can tell another system, such as a delivery company or your website, that a document reached a step. Add it here, then choose it in an automatic task.')}</p>
+      <p className="small muted">{tx('PROfixs can tell another system, such as a delivery company or your website, that a document reached a step. Add it here, then choose it in an automatic task.')}</p>
       {!setup.links.length ? <p className="small muted" data-testid="ps-links-empty">{tx('None yet.')}</p> : <ul className="ps-list">{setup.links.map(l => <li key={l.id} className={l.active ? undefined : 'off'} data-testid={`ps-link-${l.name}`}>
         <div><b dir="auto">{l.name}</b>{!l.active && <> <Badge tone="neutral">{tx('Off')}</Badge></>}<div className="small" dir="ltr">{l.host}</div></div>
         {setup.canEdit && <span className="ps-row-acts"><button className="btn btn-sm btn-edit" aria-label={tf('Edit {name}', { name: l.name })} onClick={() => setPop(l)} data-testid={`ps-link-edit-${l.name}`}><Pencil size={15} /></button><button className="btn btn-ghost" disabled={busy} aria-label={tf('Remove {name}', { name: l.name })} onClick={() => void serverAct(() => removeLinkOnServer(l.id), tf('{name} removed.', { name: l.name })).then(reload)} data-testid={`ps-link-del-${l.name}`}><Trash2 size={15} /></button></span>}

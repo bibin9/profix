@@ -12,7 +12,7 @@ export function readPage(root: HTMLElement, x: { name: string; /** the period an
     const name = [x.name, tab && tab !== t('All') && tab !== x.name ? tab : ''].filter(Boolean).join(' · ')
     const said = [...root.querySelectorAll('.print-header > div')].map(d => d.textContent?.trim() ?? '')
     // the report says its own period and filters where it keeps them; otherwise they are read off its dates
-    let line = x.said || said.find(d => d && !/^Printed|prepared in PROfix/i.test(d) && !d.includes('TRN ')) || ''
+    let line = x.said || said.find(d => d && !/^Printed|prepared in PROfixs/i.test(d) && !d.includes('TRN ')) || ''
     line = line.replace(/^Filters: /, '').split(' · ').filter(d => d && d !== 'None' && !/^printed /i.test(d)).join(' · ').replace(/\b\d{4}-\d\d-\d\d\b/g, d => fmtDate(d))
     if (!line) {
       const d = [...root.querySelectorAll<HTMLInputElement>('input[type=date]')].filter(i => i.offsetParent && i.value).slice(0, 2).map(i => i.value)

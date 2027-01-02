@@ -11,7 +11,7 @@ import { LinkPop, LinksPop } from './Links'
 import { PartyPick } from './Conditions'
 import { newId, type Names } from './Rules'
 
-/* Workflow Studio, Phase 3 step 4 (23 Dec): what PROfix does by itself, one sentence each. When a document waits at a step, a task
+/* Workflow Studio, Phase 3 step 4 (23 Dec): what PROfixs does by itself, one sentence each. When a document waits at a step, a task
    for someone, the next document prepared as a draft, or a message to an outside system. Part of the setup, so it is a draft until published. */
 
 /** What is usually asked at each step, and of whom: the form opens with it, and all of it can be changed. */
@@ -53,14 +53,14 @@ export function ActionsSection({ list, own, isCompany, ro, setup, flow, names, r
   const start = () => { const t = triggers.find(x => !list.some(a => a.on === x.id)) ?? triggers[0]!; setEdit({ index: -1, a: { id: newId(), active: true, on: t.id, users: [], groups: [], ...usual(t, setup) } }) }
   return (
     <Section title={<><ListTodo size={15} aria-hidden /> {tx(flow === 'crm' ? 'Automatic actions' : 'Automatic tasks')}</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={start} data-testid="ps-auto-new">{tx('Add')}</Btn>}>
-      <p className="small muted">{tx(flow === 'crm' ? 'PROfix plans a follow-up for the salesperson, asks someone to act, or tells them, when a lead, deal or customer is left waiting. It counts from the day you publish. It never sends anything to a customer.' : 'PROfix asks someone to act when a document waits, prepares the next document as a draft, or tells an outside system. It never posts, approves or pays.')}</p>
+      <p className="small muted">{tx(flow === 'crm' ? 'PROfixs plans a follow-up for the salesperson, asks someone to act, or tells them, when a lead, deal or customer is left waiting. It counts from the day you publish. It never sends anything to a customer.' : 'PROfixs asks someone to act when a document waits, prepares the next document as a draft, or tells an outside system. It never posts, approves or pays.')}</p>
       {!isCompany && <p className="small muted" data-testid="ps-auto-from">{own ? <>{tx('This branch has its own automatic tasks.')} <button className="link small" disabled={ro} onClick={() => onChange(null)} data-testid="ps-auto-company">{tx('Use the company’s instead')}</button></> : tx('These come from the company setup.')}</p>}
       {!list.length ? <p className="small muted" data-testid="ps-auto-empty">{tx('None yet. Everyone finds their own next step, as today.')}</p>
         : <ul className="ps-list" data-testid="ps-auto-list">{list.map((a, i) => <li key={a.id} className={a.active ? undefined : 'off'} data-testid={`ps-auto-${a.title}`}>
           <div><b dir="auto">{a.title}</b>{!a.active && <> <Badge tone="neutral">{tx('Off')}</Badge></>}<div className="small">{actionWords({ ...a, active: true }, triggers, flow, names, party)}</div></div>
           {!ro && <span className="ps-row-acts"><button className="btn btn-sm btn-edit" aria-label={tf('Edit {name}', { name: a.title })} onClick={() => setEdit({ a, index: i })} data-testid={`ps-auto-edit-${a.title}`}><Pencil size={15} /></button><button className="btn btn-ghost" aria-label={tf('Remove {name}', { name: a.title })} onClick={() => onChange(list.filter((_, j) => j !== i))} data-testid={`ps-auto-del-${a.title}`}><Trash2 size={15} /></button></span>}
         </li>)}</ul>}
-      <span className="ps-auto-links"><button className="link small" onClick={() => setLog(true)} data-testid="ps-auto-log">{tx('What PROfix did')}</button>{setup.canEdit && <button className="link small" onClick={() => setSystems(true)} data-testid="ps-auto-systems">{tx('Outside systems')}</button>}</span>
+      <span className="ps-auto-links"><button className="link small" onClick={() => setLog(true)} data-testid="ps-auto-log">{tx('What PROfixs did')}</button>{setup.canEdit && <button className="link small" onClick={() => setSystems(true)} data-testid="ps-auto-systems">{tx('Outside systems')}</button>}</span>
       {systems && <LinksPop setup={setup} reload={reload} onClose={() => setSystems(false)} />}
       {edit && <ActionPop first={edit.a} isNew={edit.index < 0} triggers={triggers} setup={setup} flow={flow} names={names} party={party} isCompany={isCompany} reload={reload} onClose={() => setEdit(null)}
         onSave={a => { onChange(edit.index < 0 ? [...list, a] : list.map((x, j) => j === edit.index ? a : x)); setEdit(null) }} />}
@@ -101,11 +101,11 @@ function ActionPop({ first, isNew, triggers, setup, flow, names, party, isCompan
     <Modal help={crm ? 'crm:settings#Set what follows a call or a visit' : 'settings:process#Set the business rules and notifications'} entry title={tx(crm ? isNew ? 'New automatic action' : 'Automatic action' : isNew ? 'New automatic task' : 'Automatic task')} onClose={onClose} actions={<><Btn variant="primary" disabled={!!problem} title={problem || undefined} onClick={save} data-testid="ps-auto-save">{tx('Save')}</Btn><Btn onClick={onClose}>{tx('Cancel')}</Btn></>}>
       <div className="ps-pop ps-auto-pop" data-testid="ps-auto-pop">
         <Field label="When" required wide><select value={a.on} onChange={e => pick(e.target.value)} data-testid="ps-auto-on">{triggers.map(x => <option key={x.id} value={x.id}>{tx(send && !late ? x.said : x.label)}</option>)}</select></Field>
-        {t.before ? <Field label="Days before" required hint={tx('How many days before the date PROfix acts.')}><input type="number" min={1} max={365} value={a.days || ''} onChange={e => { setTouched(x => ({ ...x, days: true })); set({ days: whole(e.target.value) ?? 0 }) }} data-testid="ps-auto-days" /></Field> : <Field label="How soon" wide><div className="ps-auto-soon">
+        {t.before ? <Field label="Days before" required hint={tx('How many days before the date PROfixs acts.')}><input type="number" min={1} max={365} value={a.days || ''} onChange={e => { setTouched(x => ({ ...x, days: true })); set({ days: whole(e.target.value) ?? 0 }) }} data-testid="ps-auto-days" /></Field> : <Field label="How soon" wide><div className="ps-auto-soon">
           <label className="ps-check"><input type="radio" name="soon" checked={!late} onChange={() => { setTouched(x => ({ ...x, days: true })); setLate(false) }} data-testid="ps-auto-now" /> {tx('As soon as it happens')}</label>
           <label className="ps-check"><input type="radio" name="soon" checked={late} onChange={() => { setTouched(x => ({ ...x, days: true })); setLate(true); if (!a.days) set({ days: 1 }) }} data-testid="ps-auto-later" /> {tx('Only if it still waits after')}</label>
           <span className="ps-auto-days"><input type="number" min={1} max={365} disabled={!late} value={late ? a.days || '' : ''} onChange={e => { setTouched(x => ({ ...x, days: true })); set({ days: whole(e.target.value) ?? 0 }) }} aria-label={tx('Days')} data-testid="ps-auto-days" /> {tx('days')}</span></div></Field>}
-        <Field label="What PROfix does" wide><div className="ps-checks">
+        <Field label="What PROfixs does" wide><div className="ps-checks">
           {crm && <label className="ps-check"><input type="radio" name="act" checked={plan} onChange={() => act({ act: 'followup', followUp: 'Call' })} data-testid="ps-auto-act-followup" /> {tx('Plan a follow-up for the salesperson, in the CRM')}</label>}
           <label className="ps-check"><input type="radio" name="act" checked={a.act === 'task'} onChange={() => act({ act: 'task' })} data-testid="ps-auto-act-task" /> {tx(crm ? 'Ask someone to do it, in My Tasks' : 'Ask someone to do it')}</label>
           {crm && <label className="ps-check"><input type="radio" name="act" checked={told} onChange={() => act({ act: 'notify' })} data-testid="ps-auto-act-notify" /> {tx('Only tell someone, in the bell')}</label>}
@@ -147,7 +147,7 @@ function LogPop({ flow, canEdit, onClose }: { flow: Flow; canEdit: boolean; onCl
   const load = () => actionRunsOnServer(flow).then(r => setGot({ rows: r.rows }), e => setGot({ rows: [], err: (e as Error).message }))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [flow])
-  return <Modal wide title={tx('What PROfix did')} onClose={onClose} actions={<Btn onClick={onClose}>{tx('Close')}</Btn>}>
+  return <Modal wide title={tx('What PROfixs did')} onClose={onClose} actions={<Btn onClick={onClose}>{tx('Close')}</Btn>}>
     <div className="pa-stack" data-testid="ps-auto-runs">{!got ? <p className="muted">{tx('Loading…')}</p> : got.err ? <p className="ps-problems" role="alert">{got.err}</p>
       : !got.rows.length ? <EmptyState title={tx('Nothing yet')}>{tx('Once an automatic task is published, each one made appears here.')}</EmptyState>
       : <table className="dt dt-stack"><thead><tr><th>{tx('Document')}</th><th>{tx('Task')}</th><th>{tx('For')}</th><th>{madeWord()}</th><th>{tx('Status')}</th><th /></tr></thead><tbody>{got.rows.map(r => <tr key={r.id} data-testid={`ps-auto-run-${r.docNo}`}>

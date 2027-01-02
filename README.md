@@ -1,4 +1,4 @@
-# PROfix — business ERP demo prototype
+# PROfixs — business ERP demo prototype
 
 A working, offline product prototype of an ERP for UAE businesses of every kind: trading and
 distribution, retail, services, manufacturing and contracting, from a small shop (Starter edition)
@@ -26,7 +26,7 @@ npm install
 npm run dev            # opens http://localhost:5173
 ```
 
-No install? Open `PROfix-prototype.html` (the single-file build) directly in Chrome, Edge
+No install? Open `PROfixs-prototype.html` (the single-file build) directly in Chrome, Edge
 or Safari. Rebuild it with `npm run build:single` (writes `dist-single/index.html`).
 
 Other commands:
@@ -322,7 +322,7 @@ For a company moving from Tally, another system or spreadsheets.
 
 ## Multi-company (multi-tenant SaaS)
 
-PROfix runs many companies (tenants) on one platform, like organizations in Zoho Books. **Each company has
+PROfixs runs many companies (tenants) on one platform, like organizations in Zoho Books. **Each company has
 completely separate books**: its own chart of accounts, ledgers and journals, stock and warehouses, customers and
 suppliers, document numbering, currency, fiscal year and lock date, users and roles, saved views, menu and
 branding. Nothing is shared, and no report ever mixes two companies.
@@ -369,7 +369,7 @@ note goes to an Accredited Service Provider (ASP). The ASP checks it against PIN
 Peppol and reports the tax data to the FTA (the five-corner model). Each company connects its own ASP, so the
 multi-company setup works without changes. The screen appears only for companies on the UAE country pack.
 
-Demo (sample data, Marwa Coast Trading is connected to the **PROfix Demo ASP sandbox**, live for 3 weeks):
+Demo (sample data, Marwa Coast Trading is connected to the **PROfixs Demo ASP sandbox**, live for 3 weeks):
 
 1. **Sent:** about two dozen invoices already reported to the FTA, each with its acknowledgement. Some went to a customer who
    is not on Peppol yet (Palm Grove), so the screen says to send a PDF copy as well.
@@ -386,7 +386,7 @@ Demo (sample data, Marwa Coast Trading is connected to the **PROfix Demo ASP san
 7. **Connection:** choose the ASP, API key, trade licence, emirate, go-live date and automatic sending. Only the
    demo sandbox connects from the browser. Wafeq, Flick, Complyance and ClearTax are listed for production, where
    the API key stays on the server.
-8. **API log:** every request and response between PROfix and the ASP.
+8. **API log:** every request and response between PROfixs and the ASP.
 
 Every invoice and credit note also shows its e-invoice status, steps and XML in its own panel.
 
@@ -405,12 +405,12 @@ WhatsApp from a popup on their own screen. Two ways to connect:
 
 - **Manual (your own WhatsApp):** no Meta account. Enter the business number and choose the WhatsApp app or WhatsApp
   Web. The **WhatsApp** button fills in the message (the wording can be changed) and opens WhatsApp on a click-to-chat
-  link (`wa.me` or `web.whatsapp.com/send`); press Send there. PROfix logs it as *Opened in WhatsApp*.
+  link (`wa.me` or `web.whatsapp.com/send`); press Send there. PROfixs logs it as *Opened in WhatsApp*.
 - **Meta WhatsApp Cloud API:** phone number ID, WhatsApp Business Account ID and a permanent system-user token from
-  Meta. Messages go straight from PROfix as Meta-approved templates (`POST /v25.0/{phone-number-id}/messages`), with the
+  Meta. Messages go straight from PROfixs as Meta-approved templates (`POST /v25.0/{phone-number-id}/messages`), with the
   PDF attached as the template header, and Meta's status webhooks turn them *Sent*, *Delivered* and *Read* (or
   *Failed* with Meta's error code). The demo sandbox (token starting `EAAdemo`, or **Fill in the demo sandbox details**)
-  answers in the browser; a live token is refused in the browser because in production it stays on the PROfix server.
+  answers in the browser; a live token is refused in the browser because in production it stays on the PROfixs server.
 
 Demo (sample data: Marwa Coast is connected to the Cloud API sandbox):
 
@@ -443,9 +443,9 @@ per-message charges passed on in the plan.
 
 ## Smart alerts and AI Ask (server mode)
 
-**Reports › PROfix Assist** and **Settings › Smart Alerts & AI Ask.** Two phases, both on the server only.
+**Reports › PROfixs Assist** and **Settings › Smart Alerts & AI Ask.** Two phases, both on the server only.
 
-**Phase 1: Smart alerts (free, no AI, no tokens).** Rule-based checks of the books, run each time PROfix Assist opens and
+**Phase 1: Smart alerts (free, no AI, no tokens).** Rule-based checks of the books, run each time PROfixs Assist opens and
 every five minutes for the Alerts bell. Each user sees only the alerts for their role and their branches:
 
 | Alert | Who sees it | What it checks (default limits) |
@@ -465,7 +465,7 @@ Alerts bell adds one line for late payers, slow stock, unusual expenses, low mar
 invoices, overdue bills and low stock were already listed there) and clicking it scrolls to that card. An administrator
 switches each alert on or off and changes its limits under **Settings › Smart Alerts & AI Ask**; the change is audited.
 
-**Phase 2: AI Ask (paid add-on, off by default).** On PROfix Assist, a plain question such as *Sales last month by
+**Phase 2: AI Ask (paid add-on, off by default).** On PROfixs Assist, a plain question such as *Sales last month by
 customer* gets a short answer, a chart and the table it came from, with a link to the report. Claude (model
 `claude-opus-5-5` by default; Sonnet 5.5 or Haiku 5.5 can be chosen) only calls read-only tools that run the existing
 reports with the asking user's own session, so a role or branch that cannot open a report gets "not allowed" from AI Ask
@@ -477,7 +477,7 @@ changed.
 - Each company has a monthly token limit (300,000 by default). Every question is logged with its tokens (append-only);
   when the limit is used up, questions stop until next month or until the limit is raised. **AI usage this month** shows
   the meter, usage by user and the latest questions. Users see their own usage only.
-- Without a key or with AI Ask switched off, PROfix Assist keeps its existing built-in answers, and an administrator
+- Without a key or with AI Ask switched off, PROfixs Assist keeps its existing built-in answers, and an administrator
   sees a link to switch AI Ask on.
 
 API: `GET /api/smart-alerts`, `GET|PUT /api/settings/alerts`, `GET /api/ai/status`, `GET|PUT /api/settings/ai`,
@@ -488,7 +488,7 @@ tokens) and `e2e-server/zzzzzzzzzzzzzzzzzzzzzzzzzzzzz-smart-alerts-ask.spec.ts`.
 
 ## AI demo script (5 minutes)
 
-Look for the purple **AI** badge: it marks every screen, section and button that uses PROfix's AI.
+Look for the purple **AI** badge: it marks every screen, section and button that uses PROfixs' AI.
 
 1. **Home (Reports › Company Insights):** the *AI highlights* strip lists the AI features for this company's
    industries. Each card jumps to the feature.
@@ -518,7 +518,7 @@ Type a barcode into global search or any "Scan" box and press Enter. A keyboard-
 
 ## What is in the prototype
 
-- **Sign-in, tour and brand:** a PROfix logo, a branded sign-in screen with one card per
+- **Sign-in, tour and brand:** a PROfixs logo, a branded sign-in screen with one card per
   demo user (no password, demo only) and a guided tour on first sign-in. Sign out from the
   avatar menu.
 - **Arabic and right to left:** the language button (ع) switches menus, page titles, KPIs,
@@ -676,7 +676,7 @@ Type a barcode into global search or any "Scan" box and press Enter. A keyboard-
   prepaid card through a WPS agent; the card account and the agent's routing code go into the same SIF file.
   *Mission visas* (HR › Visas & Documents): 90-day project permits tied to the project, renewable once, with
   days-left warnings.
-- **PROfix Assist, AI that does the work (Reports › PROfix Assist):** runs offline on the demo data; in production the
+- **PROfixs Assist, AI that does the work (Reports › PROfixs Assist):** runs offline on the demo data; in production the
   same steps send scans and questions to Claude.
   *Read a document:* a supplier tax invoice, a supplier delivery note (stock industries) or an Emirates ID becomes a
   draft: supplier by TRN then name, invoice number, date, net, VAT and total with sum and 5% checks, duplicate-bill
@@ -692,7 +692,7 @@ Type a barcode into global search or any "Scan" box and press Enter. A keyboard-
   date and narrative words, with a confidence; lines missing from the books get a proposed entry (record the customer
   transfer against the invoice it quotes, or book the bank charge to 6600). Accept one at a time or all sure matches
   (90% and up) in one click; each acceptance ticks the entry as cleared, so the difference falls to zero as the
-  statement is matched. PROfix Assist links to it.
+  statement is matched. PROfixs Assist links to it.
   *Cash flow, 13 weeks:* opening bank and cash, customer invoices moved by how late each customer pays, cheques in hand
   and issued on their dates, supplier bills when due, salaries on the 28th and the VAT return; lowest point flagged,
   each week opens to its items.
@@ -807,7 +807,7 @@ Type a barcode into global search or any "Scan" box and press Enter. A keyboard-
   totals exactly 200. Masters also gained *Item Categories* (rename a group across all items) and *Departments* (with
   job titles, headcount and pay). Seeded: LED bulbs bought by the carton and sold by the box, sockets in boxes and
   cartons, and sealant in boxes of 24.
-- **PROfix Assist (Reports › PROfix Assist):** AI helpers worked out from the company's own records, shown only for the
+- **PROfixs Assist (Reports › PROfixs Assist):** AI helpers worked out from the company's own records, shown only for the
   industries that use them. *Ask* answers plain questions (who owes us the most, what will run out, sales last month,
   which project is over budget, visas expiring) and links to the screen with the detail. *Demand forecast* (trading,
   retail, distribution, manufacturing): 12 weeks of sales weighted for the trend against stock and reorder level, with

@@ -17,7 +17,7 @@ import { withArticle } from '../orderWords.js'
 /*
  * BRD 20 Dec (BR-104), stage 3: Save then Submit on the screens that post to stock or the books.
  *
- * PROfix save concept: Save keeps the document as a draft and nothing moves in stock or the ledger. Submit posts it once,
+ * PROfixs save concept: Save keeps the document as a draft and nothing moves in stock or the ledger. Submit posts it once,
  * through the document's own posting route, so every check that posting makes today (stock, credit limit, period lock,
  * approvals, branch access, permissions) runs at Submit, for the user who submits. The posting routes are not changed.
  *

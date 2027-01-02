@@ -23,7 +23,7 @@ export const CASHVAT_AR: Record<string, string> = {
   'Date of supply': 'تاريخ التوريد',
   'Default {v}': 'الافتراضي {v}',
   'Evidence': 'الإثبات',
-  'For the part of each bill still to pay, or for bills from before PROfix kept this. Payments already made keep their own method.': 'للجزء غير المدفوع من كل فاتورة، أو للفواتير السابقة لتسجيل ذلك في PROfix. تحتفظ الدفعات المسجلة بطريقتها.',
+  'For the part of each bill still to pay, or for bills from before PROfixs kept this. Payments already made keep their own method.': 'للجزء غير المدفوع من كل فاتورة، أو للفواتير السابقة لتسجيل ذلك في PROfixs. تحتفظ الدفعات المسجلة بطريقتها.',
   'From the account it is paid from': 'من الحساب الذي يُدفع منه',
   'How are these {n} bills paid?': 'كيف تُدفع هذه الفواتير ({n})؟',
   'How paid not known': 'طريقة الدفع غير معروفة',

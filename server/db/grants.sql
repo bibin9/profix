@@ -97,7 +97,7 @@ GRANT EXECUTE ON FUNCTION approval_companies_pending() TO profix_app;
 -- Workflow Studio 1A (22 Dec): a group is switched off, not deleted (its members can be changed); emails due, by company id only
 REVOKE DELETE ON approver_group FROM profix_app;
 GRANT EXECUTE ON FUNCTION outbox_companies_due() TO profix_app;
--- 21 Dec: the record of emails sent from PROfix is never changed
+-- 21 Dec: the record of emails sent from PROfixs is never changed
 REVOKE UPDATE ON mail_log FROM profix_app;
 -- 21 Dec: sales history imported from Tally is never changed
 REVOKE UPDATE ON sales_history FROM profix_app;

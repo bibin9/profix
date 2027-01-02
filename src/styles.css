@@ -2265,7 +2265,7 @@ main:has(.page-anim .mis-print-brand) > .share-print-head { display: none !impor
 .logo-btns { display: flex; gap: 6px; flex-wrap: wrap }
 .logo-co { display: inline-flex; align-items: center; padding-left: 8px; margin-left: 2px; border-left: 1px solid rgba(255,255,255,.18) }
 .logo-co .co-logo.has { border-radius: 5px; border: 0 }
-/* the left menu is narrow: a logo too wide to sit beside the PROfix name goes above it */
+/* the left menu is narrow: a logo too wide to sit beside the PROfixs name goes above it */
 .sb-logo .logo { flex-wrap: wrap; row-gap: 8px; min-width: 0; max-width: 100% }
 .sb-logo .logo-co { padding-left: 0; margin-left: 0; border-left: 0 }
 .org-list { display: grid; gap: 8px }
@@ -2754,7 +2754,7 @@ html.dark .einv-banner { background: #0b1f3a; border-color: #1e3a8a; color: #bfd
 .einv-key { border: 1px solid #fde68a; background: #fffbeb; border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
 html.dark .einv-key { background: #2a2007; border-color: #854d0e; }
 
-/* ---------- menu restyle (9 Dec), after the user's Hostinger reference: PROfix's own colours, Hostinger's layout ----------
+/* ---------- menu restyle (9 Dec), after the user's Hostinger reference: PROfixs' own colours, Hostinger's layout ----------
    Top bar: the chevron turns when a menu is open and menus ease in. Masters and Transactions open a wide panel under the
    bar: the areas in a rail on the left, the open area's screens on the right as a grid, each with its one-line description;
    with no area open, a card per area. Reports and Settings keep their list, with roomier rows. Phones: a full-width sheet
@@ -3629,7 +3629,7 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .ph-hint::placeholder { color: var(--muted); opacity: .7; font-style: italic; }
 
 /* ---------- Brand logo: larger, with a raised 3D look (owner request 11 Dec 2026) ----------
-   The PROfix name in the top bar, the side menu and the phone bar grows by about a third and
+   The PROfixs name in the top bar, the side menu and the phone bar grows by about a third and
    sits raised off the bar: a few stacked one-pixel shadows give it depth, and a soft shadow
    under it lifts it off the background. Only adds to the earlier rules above. */
 .tn-logo .logo-text .wordmark,
@@ -3649,7 +3649,7 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 /* The top bar fits itself to the room it has (useBarFit in Shell.tsx): the menus, the company logo, Client Demo, hidden-screen
    counts and the language all change its length, so it is measured, not guessed from the window width. Each step gives up a
    little more and only when the step before did not fit; the menu names always stay.
-   1 menu icons · 2 a smaller PROfix name · 3 the words on Edit menu (its pencil and tooltip stay) · 4 arrows and spacing ·
+   1 menu icons · 2 a smaller PROfixs name · 3 the words on Edit menu (its pencil and tooltip stay) · 4 arrows and spacing ·
    5 the square mark instead of the name · 6 Client Demo as its icon and count (small tablets) ·
    7 the company logo (the company switcher under the bar still shows it) */
 .topnav[data-fit~="1"] .tn-btn { padding: 8px 8px; gap: 5px; }
@@ -3989,7 +3989,7 @@ section.card > textarea.punch-file { width: calc(100% - 32px); }
    bordered 60px box, and the buttons beside it keep their own height (BR-67, 13 Dec) */
 .card-actions .check-row.inline, .card-head .check-row.inline { display: inline-flex; margin: 0; padding: 0; border: 0; background: none; grid-template-columns: none; align-items: center; }
 .card-actions .inline-form, .card-head .inline-form { align-items: center; }
-/* PROfix Assist, tablet: the 13-week cash-flow chart ran 15px past its card (its side margins came on top of 100% width) */
+/* PROfixs Assist, tablet: the 13-week cash-flow chart ran 15px past its card (its side margins came on top of 100% width) */
 section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
 /* a picked chip (Custom Fields document type, and other chip toggles) reached only 4.0:1: its words use the darker teal */
 .chip-toggle.on { color: var(--teal-2); }
@@ -4603,7 +4603,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .item-facts-desc { display: block; }
 .item-facts > span + span:not(.item-facts-desc) { margin-inline-start: 10px; }
 .release-form { margin: 10px 0 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
-/* The tagline under the PROfix logo (owner request 23 Dec): one small quiet line, never larger than the logo. In the top bar it
+/* The tagline under the PROfixs logo (owner request 23 Dec): one small quiet line, never larger than the logo. In the top bar it
    gives up its room before any word in the bar does (data-tag, see useBarFit in Shell.tsx). */
 .topnav[data-tag="off"] .brand-tag { display: none; }
 .brand-tag { display: block; font-size: 9.5px; line-height: 1.2; font-weight: 500; letter-spacing: .01em; white-space: nowrap; color: #a9b8cc; text-align: start; }

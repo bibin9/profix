@@ -12,7 +12,7 @@ import { EInvProvider } from './EInvProvider'
    connection in Setup, and the status column the invoice and credit note lists show once sending is used.
    - Send shows only for a ready document that has not been sent; Send again only after a rejection, once the document has
      changed; Check status only while the ASP has not answered. Each goes once its step is done.
-   - Accepted comes only from the ASP's answer. On the test connection nothing leaves PROfix, and every status says (test).
+   - Accepted comes only from the ASP's answer. On the test connection nothing leaves PROfixs, and every status says (test).
    - The key is typed once and never shown again: only its last four characters.
    25 Dec: a provider can be connected in place of the test connection (EInvProvider). A send that got no answer is tried again
    by the server, with Try again now for someone who does not want to wait, and suppliers' e-invoices can be received. */
@@ -30,7 +30,7 @@ export function EInvSendBox({ kind, docId, no: docNo, send, blocked, sandbox, on
   const [attempts, setAttempts] = useState<Awaited<ReturnType<typeof eInvAttemptsOnServer>> | null>(null)
   // no answer and a rejection are not good news: they show as such, not with a tick
   const act = (fn: () => Promise<{ result: string; error?: string }>) => void serverAct(fn).then(r => {
-    if (r) toast(r.error || r.result === 'rejected' ? 'err' : 'ok', r.error ? tf('No answer yet: {error} PROfix tries again by itself.', { error: t(r.error) })
+    if (r) toast(r.error || r.result === 'rejected' ? 'err' : 'ok', r.error ? tf('No answer yet: {error} PROfixs tries again by itself.', { error: t(r.error) })
       : r.result === 'accepted' ? tf('{no} was accepted.', { no }) : r.result === 'rejected' ? tf('{no} was rejected. The reason is below.', { no }) : r.result === 'sent' ? tf('{no} was handed to the ASP. Check its status for the answer.', { no }) : `${no}: ${r.result}.`)
     setAttempts(null); onDone?.()
   })
@@ -46,10 +46,10 @@ export function EInvSendBox({ kind, docId, no: docNo, send, blocked, sandbox, on
       </p>
       {s.test && <p className="small muted" data-testid="einv-send-test"><FlaskConical size={13} aria-hidden /> {t(sandbox ? 'Sent to the provider\'s test system (sandbox) only. It does not count as an e-invoice for Peppol or the FTA.' : 'Sent to the test connection only. Nothing reached an ASP, Peppol or the FTA.')}</p>}
       {s.status === 'rejected' && s.reason && <div className="einv-issues" role="alert" data-testid="einv-send-reason"><b>{t('Why it was rejected:')}</b> {s.reason}
-        <div className="small muted">{t(s.changedSinceRejection ? 'The document has changed since, so it can be sent again.' : s.canSendAgain ? 'Fix the reason first. If it was outside PROfix, such as a buyer not registered yet, the same document can be sent again.' : 'Fix the reason (often on the customer), then Send again shows here.')}</div></div>}
-      {s.status === 'sent' && <p className="small muted">{t(s.test ? 'The ASP has taken it. It is not accepted until the ASP answers: press Check status.' : 'The ASP has taken it. PROfix asks for its answer every few minutes; Check status asks now.')}</p>}
+        <div className="small muted">{t(s.changedSinceRejection ? 'The document has changed since, so it can be sent again.' : s.canSendAgain ? 'Fix the reason first. If it was outside PROfixs, such as a buyer not registered yet, the same document can be sent again.' : 'Fix the reason (often on the customer), then Send again shows here.')}</div></div>}
+      {s.status === 'sent' && <p className="small muted">{t(s.test ? 'The ASP has taken it. It is not accepted until the ASP answers: press Check status.' : 'The ASP has taken it. PROfixs asks for its answer every few minutes; Check status asks now.')}</p>}
       {s.status === 'queued' && <p className="small muted" data-testid="einv-send-queued">{!s.fails ? t('It is being handed to the ASP, or the ASP did not answer. Check status asks the ASP for it.')
-        : <>{tf('No answer yet: {error}', { error: t(s.lastError ?? '') })} {s.nextTryAt ? tf('PROfix tries again by itself on {date} at {time}.', { date: fmtDate(when(s.nextTryAt).slice(0, 10)), time: when(s.nextTryAt).slice(11, 16) }) : blocked ? tf('Not sent: {reason}', { reason: t(blocked) }) : t('PROfix has stopped trying. Press Try again now once the provider works again.')}</>}</p>}
+        : <>{tf('No answer yet: {error}', { error: t(s.lastError ?? '') })} {s.nextTryAt ? tf('PROfixs tries again by itself on {date} at {time}.', { date: fmtDate(when(s.nextTryAt).slice(0, 10)), time: when(s.nextTryAt).slice(11, 16) }) : blocked ? tf('Not sent: {reason}', { reason: t(blocked) }) : t('PROfixs has stopped trying. Press Try again now once the provider works again.')}</>}</p>}
       {!s.status && blocked && can('finance', 'post') && <p className="small muted" data-testid="einv-send-blocked">{tf('Not sent: {reason}', { reason: t(blocked) })}</p>}
       <div className="row gap">
         {s.canSend && <Btn variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => act(() => eInvSendOnServer(kind, docId))} data-testid="einv-send-btn">{t('Send')}</Btn>}
@@ -72,7 +72,7 @@ export function EInvConnectionSetup({ c, canEdit }: { c: SEInvConnection; canEdi
   return (
     <div className="einv-connection" data-testid="einv-connection">
       <h4><PlugZap size={15} aria-hidden /> {t('Connection')}</h4>
-      <p className="small muted">{t(c.provider === 'test' ? 'The test connection is used until you connect your provider. It never leaves PROfix: it checks each document as an ASP would, and every status it gives is marked as a test. Documents go out only when someone presses Send.'
+      <p className="small muted">{t(c.provider === 'test' ? 'The test connection is used until you connect your provider. It never leaves PROfixs: it checks each document as an ASP would, and every status it gives is marked as a test. Documents go out only when someone presses Send.'
         : c.test ? 'Documents go to the provider\'s test system (sandbox) when someone presses Send. Every status is marked as a test, and nothing counts for Peppol or the FTA.' : 'Documents go to the provider for real when someone presses Send: it delivers them over Peppol and reports them to the FTA.')}</p>
       <EInvProvider c={c} canEdit={canEdit} />
       <p className="small" data-testid="einv-connection-state">

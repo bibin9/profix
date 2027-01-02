@@ -886,7 +886,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
   app.post('/purchase-orders', async req => {
     const p = me(req)
     requirePerm(p, 'procurement', 'create')
-    // draft (22 Dec, PROfix save concept): the screen's one Save keeps a draft and Submit issues the order; where Process
+    // draft (22 Dec, PROfixs save concept): the screen's one Save keeps a draft and Submit issues the order; where Process
     // Setup switches the draft off for purchase orders, it is submitted as soon as it is saved
     const { draft, ...b } = POIn.extend({ draft: z.boolean().optional() }).parse(req.body)
     const saved = await withCompany(db, p.companyId, tx => createPO(tx, p, b, req.ip))

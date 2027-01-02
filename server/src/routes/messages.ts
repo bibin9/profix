@@ -152,11 +152,11 @@ export async function messageRoutes(app: FastifyInstance) {
 
   const SendIn = z.object({
     about: About, personId: z.string().min(1, 'Choose who it goes to.').max(80), channel: z.enum(['Email', 'WhatsApp']), subject: z.string().trim().max(200).default(''), body: z.string().trim().max(4000).default(''), templateId: z.string().max(60).nullish(), quoteId: z.string().max(80).nullish(),
-    // send: from PROfix. opened: in the user's own WhatsApp. noted: sent some other way. received: they wrote it
+    // send: from PROfixs. opened: in the user's own WhatsApp. noted: sent some other way. received: they wrote it
     how: z.enum(['send', 'opened', 'noted', 'received']).default('send'),
     on: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).optional(),
   })
-  /** One message to one person, or one that was sent or received outside PROfix written down. */
+  /** One message to one person, or one that was sent or received outside PROfixs written down. */
   app.post('/messages', async req => {
     const p = me(req); edit(p)
     const b = SendIn.parse(req.body)
@@ -284,7 +284,7 @@ export async function messageRoutes(app: FastifyInstance) {
     if (!s.wabaId) throw badRequest('Enter the WhatsApp Business Account ID in Settings › WhatsApp first.')
     const all = await metaTemplates(s).catch(e => { throw new HttpError(502, (e as Error).message, 'whatsapp_failed') })
     const WORDS = ['contact', 'party', 'company', 'user']
-    // what the values usually stand for, in the order of the wording PROfix suggests; the person checks it on the template
+    // what the values usually stand for, in the order of the wording PROfixs suggests; the person checks it on the template
     const ORDER: Record<string, string[]> = { invoice: ['contact', 'docNo', 'date', 'amount', 'dueDate', 'company'], quotation: ['contact', 'docNo', 'amount', 'validUntil', 'company'], statement: ['contact', 'company', 'from', 'to', 'balance'], reminder: ['contact', 'company', 'overdue', 'invoices', 'payBy'] }
     const out = { added: 0, updated: 0, skipped: 0 }
     await withCompany(db, p.companyId, async tx => {

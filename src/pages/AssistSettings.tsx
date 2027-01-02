@@ -65,7 +65,7 @@ export function AssistSettingsPage() {
     setBusy(true)
     try {
       await saveAiSettingsOnServer({ enabled: clearKey ? false : form.enabled, readBills: clearKey ? false : form.bills, crmHelp: clearKey ? false : form.crm, model: form.model, monthlyTokenCap: cap, ...(form.key.trim() && !clearKey ? { apiKey: form.key.trim() } : {}), ...(clearKey ? { clearKey: true } : {}) })
-      done('ai', true, clearKey ? 'API key removed. AI Ask is off.' : form.enabled ? 'AI Ask is on. Users can ask questions on PROfix Assist.' : 'AI settings saved. AI Ask is off.')
+      done('ai', true, clearKey ? 'API key removed. AI Ask is off.' : form.enabled ? 'AI Ask is on. Users can ask questions on PROfixs Assist.' : 'AI settings saved. AI Ask is off.')
       load()
     } catch (e) { done('ai', false, (e as Error).message) } finally { setBusy(false) }
   }
@@ -81,9 +81,9 @@ export function AssistSettingsPage() {
   const setRule = (id: AlertRule, patch: Record<string, unknown>) => setAl(a => a ? { ...a, [id]: { ...a[id], ...patch } } as AlertSettings : a)
   return (
     <div>
-      <PageHeader title="Smart Alerts & AI Ask" subtitle={<span className="muted">{tr("What PROfix Assist checks on your books, and the AI Ask add-on. Alerts and answers always follow each user's role and branches.")}</span>} />
+      <PageHeader title="Smart Alerts & AI Ask" subtitle={<span className="muted">{tr("What PROfixs Assist checks on your books, and the AI Ask add-on. Alerts and answers always follow each user's role and branches.")}</span>} />
       <Section title={<span><BellRing size={16} aria-hidden /> {tr('Smart alerts')} <Badge tone="green">Free · no AI</Badge></span>}>
-        <p className="small muted">{tr('Rule-based checks shown on PROfix Assist and in the Alerts bell. Switch a check off for the whole company, or change what counts.')}</p>
+        <p className="small muted">{tr('Rule-based checks shown on PROfixs Assist and in the Alerts bell. Switch a check off for the whole company, or change what counts.')}</p>
         {!al ? <p className="small muted">{tr('Loading…')}</p> : <div className="card pad ctl-list" data-testid="alert-settings">
           {RULES.map(r => { const v = al[r.id] as Record<string, number | boolean>; return (
             <div className="ctl-row" key={r.id} data-testid={`as-${r.id}`}><div><b>{r.label}</b><p className="small muted">{r.hint}</p></div>
@@ -105,7 +105,7 @@ export function AssistSettingsPage() {
       </Section>
 
       <Section title={<span><Sparkles size={16} aria-hidden /> {tr('AI Ask')} <Badge tone="blue">Paid add-on</Badge> {ai && <Badge tone={ai.enabled ? 'green' : 'neutral'}>{tr(ai.enabled ? 'On' : 'Off')}</Badge>}</span>}>
-        <p className="small muted">{tr("Lets users type any question about the books on PROfix Assist, such as “sales last month by customer”. Claude reads only the reports the user's own role may open and answers with a figure, a chart and a link to the report. Each question uses AI tokens, billed to your company's own Anthropic account through its API key (usually a fraction of a cent a question). The monthly cap below stops questions once it is reached.")}</p>
+        <p className="small muted">{tr("Lets users type any question about the books on PROfixs Assist, such as “sales last month by customer”. Claude reads only the reports the user's own role may open and answers with a figure, a chart and a link to the report. Each question uses AI tokens, billed to your company's own Anthropic account through its API key (usually a fraction of a cent a question). The monthly cap below stops questions once it is reached.")}</p>
         {!ai ? <p className="small muted">{tr('Loading…')}</p> : <div className="card pad ctl-list" data-testid="ai-settings">
           <div className="ctl-row"><div><b><KeyRound size={14} aria-hidden /> {tr('Anthropic API key')}</b><p className="small muted">{tr('Create one in the Claude Console (console.anthropic.com › API keys). It is kept encrypted on the server and never shown again.')}{ai.hasKey ? ` ${tr('Enter a new one only to replace it.')}` : ''}</p></div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>

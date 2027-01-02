@@ -27,8 +27,8 @@ test('every word put through the translation on the new parts has Arabic', () =>
 })
 
 test('the messages the server gives for a blocked Send, and the test connection\'s answers, have Arabic', () => {
-  for (const m of ['Set up e-invoicing first.', 'TallyPrime sends your e-invoices, not PROfix.', 'Set the go-live date in Setup first.', 'Save the connection key first.', 'Sending is switched off.',
-    'The test connection answered. Nothing leaves PROfix on it.', 'The test connection takes any key of 12 characters or more.', 'The saved key cannot be read on this server any more. Save it again.']) {
+  for (const m of ['Set up e-invoicing first.', 'TallyPrime sends your e-invoices, not PROfixs.', 'Set the go-live date in Setup first.', 'Save the connection key first.', 'Sending is switched off.',
+    'The test connection answered. Nothing leaves PROfixs on it.', 'The test connection takes any key of 12 characters or more.', 'The saved key cannot be read on this server any more. Save it again.']) {
     assert.ok(server.includes(m), `the server still says: ${m}`)
     assert.ok(AR[m], `Arabic for: ${m}`)
   }

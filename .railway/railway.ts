@@ -1,5 +1,5 @@
 /**
- * Railway infrastructure for the PROfix production server: one API service and one PostgreSQL database.
+ * Railway infrastructure for the PROfixs production server: one API service and one PostgreSQL database.
  * Nothing here runs by itself. `railway config plan` shows what would change; `railway config apply`
  * creates it, and only after the owner approves a deployment.
  *

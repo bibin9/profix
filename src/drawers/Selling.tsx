@@ -53,7 +53,7 @@ export function SRNNew({ invoiceId, draft }: { invoiceId: string; draft?: DraftE
   const net = can.reduce((s, l) => s + (Number(qty[l.sku]) || 0) * l.price, 0)
   const save = () => {
     if (server) {
-      // PROfix save concept (BR-104 stage 3): Save keeps the return as a draft; Submit takes the goods back and issues the credit note
+      // PROfixs save concept (BR-104 stage 3): Save keeps the return as a draft; Submit takes the goods back and issues the credit note
       void serverAct(() => asDraft({ docType: 'credit_note', form: { invoiceId: inv.id, qty, reason, warranty, adj: adj.form }, summary: { party: idx.customers.get(inv.customerId)?.name ?? '', amount: sum.total, date: new Date().toISOString().slice(0, 10), text: [inv.no, reason.trim(), can.filter(l => Number(qty[l.sku]) > 0).map(l => `${qty[l.sku]} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
         () => creditNoteOnServer(inv.id, can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason.trim(), warranty, adj.sent.roundOff)), r => Number(r.creditNote.refundDue ?? 0) > 0 ? `Goods received back. Credit note ${r.creditNote.docNo} issued. ${fmtAED(Number(r.creditNote.refundDue))} more than the invoice still owed is held as the customer's credit: Apply advance on their next invoice uses it.` : `Goods received back. Credit note ${r.creditNote.docNo} issued and set off against the invoice.`)
         .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('credit_note', r.creditNote.id); openDrawer({ kind: 'srn', id: r.creditNote.id }, true) } })

@@ -12,7 +12,7 @@ import { samples } from './einvSamples.js'
    same by itself. The provider is always called outside a database transaction: a document is claimed first (busy), so it is
    handed over by one at a time, and the answer is saved after.
    - A send without an answer may still have arrived, so before it is sent again the provider is asked for it by its ID.
-   - After the last try PROfix stops, tells Finance once, and "Try again now" stays on the document. */
+   - After the last try PROfixs stops, tells Finance once, and "Try again now" stays on the document. */
 
 export interface ConnRow { provider: string; name: string; environment: 'sandbox' | 'live'; config: unknown; sending: boolean; mode: string; receiving: boolean; receivedAt: string | null; receiveNote: string | null
   keyEnc: string | null; keyHint: string | null; keySetAt: string | null; keySetBy: string | null
@@ -48,7 +48,7 @@ const branchOf = async (tx: Tx, companyId: string, kind: string, id: string) => 
   : 'SELECT i.branch_id AS b FROM credit_note c JOIN sales_invoice i ON i.company_id=c.company_id AND i.id=c.invoice_id WHERE c.company_id=$1 AND c.id=$2', [companyId, id])).rows[0]?.b ?? null
 
 /* ---- one document ---- */
-/** Minutes until a send without an answer is tried again; after the last one PROfix stops and tells Finance. */
+/** Minutes until a send without an answer is tried again; after the last one PROfixs stops and tells Finance. */
 export const RETRY_MIN = [1, 5, 30, 120, 720]
 /** Minutes until a sent document is asked about again; the last one repeats. */
 const CHECK_MIN = [2, 5, 15, 60, 180, 360, 720]

@@ -72,7 +72,7 @@ test('what can be saved in a setup: a link that exists, on a send, for a company
   await no(draft([{ ...act(link.id), act: 'task', roles: ['finance'] }]), 400, /outside system/); await no(draft([{ id: 'a', title: 'Nobody asked', on: 'delivery_note', act: 'task' }]), 400, /who gets/)
 })
 
-test('an order that is confirmed is told once, without names or totals; nothing in PROfix changes and nobody gets a task', async () => {
+test('an order that is confirmed is told once, without names or totals; nothing in PROfixs changes and nobody gets a task', async () => {
   const before = await order(); await publish([act(link.id)]); const so = await order()
   assert.deepEqual(await go(), { sent: 1, refused: 0 }); assert.deepEqual(await go(), { sent: 0, refused: 0 })
   assert.equal(got.length, 1); const b = got[0]!.body; assert.equal(b.event, 'sales_order.confirmed'); assert.equal(b.document.number, so.docNo); assert.deepEqual(Object.keys(b.document).sort(), ['branch', 'id', 'number', 'type']); assert.notEqual(b.document.number, before.docNo)

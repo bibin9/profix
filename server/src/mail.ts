@@ -1,5 +1,5 @@
 /*
- * Email from PROfix (21 Dec, stationery wholesaler's checklist 8.8): a quotation, invoice or statement goes to the
+ * Email from PROfixs (21 Dec, stationery wholesaler's checklist 8.8): a quotation, invoice or statement goes to the
  * customer with its PDF attached, through the company's own mail account (SMTP), so it leaves from the company's
  * address and lands in the customer's inbox like any other email. The PDF is the one the Email popup shows (made in the
  * browser from the printed page); the server checks it is a PDF and sends it as it is.
@@ -67,7 +67,7 @@ export function mailErrorText(e: unknown): string {
   const err = e as { code?: string; responseCode?: number; response?: string; message?: string }
   if (err?.code === 'EAUTH') return 'The mail server did not accept the user name or password. Check them in Settings › Email Sending.'
   if (err?.code === 'ECONNECTION' || err?.code === 'ETIMEDOUT' || err?.code === 'ESOCKET' || err?.code === 'EDNS')
-    return `PROfix could not reach the mail server (${err.code}). Check the server name and port in Settings › Email Sending.`
+    return `PROfixs could not reach the mail server (${err.code}). Check the server name and port in Settings › Email Sending.`
   if (err?.responseCode) return `The mail server refused the email: ${String(err.response ?? err.message ?? '').slice(0, 200)}`
   return String(err?.message ?? e).slice(0, 300)
 }

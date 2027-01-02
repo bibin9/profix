@@ -1,4 +1,4 @@
-/** Modules and actions, matching the PROfix prototype's role model (src/lib/access.ts). */
+/** Modules and actions, matching the PROfixs prototype's role model (src/lib/access.ts). */
 export const MODULES = ['reports', 'inventory', 'procurement', 'sales', 'finance', 'crm', 'hr', 'projects', 'manufacturing', 'branches', 'settings'] as const
 export type ModuleId = typeof MODULES[number]
 export const ACTIONS = ['view', 'create', 'post', 'export'] as const

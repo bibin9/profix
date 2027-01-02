@@ -1,4 +1,4 @@
-# PROfix ERP: rules for every change
+# PROfixs ERP: rules for every change
 
 ## Keep the help up to date (owner's request, 28 Dec 2026)
 

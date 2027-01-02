@@ -82,7 +82,7 @@ test('a bank, and a balance kept from documents: the reason is on the form and S
   await signIn(page, 'layla')
   let dr = await open(page, '1200')
   await dr.getByTestId('acc-edit-group').selectOption('g-indirect-exp')
-  await expect(dr.getByTestId('acc-move-block')).toContainText('holds a balance PROfix keeps')
+  await expect(dr.getByTestId('acc-move-block')).toContainText('holds a balance PROfixs keeps')
   await expect(dr.getByTestId('acc-update')).toBeDisabled()
   await shot(page, '7-customers-balance-refused')
   await dr.getByTestId('acc-edit-group').selectOption('g-debtors')

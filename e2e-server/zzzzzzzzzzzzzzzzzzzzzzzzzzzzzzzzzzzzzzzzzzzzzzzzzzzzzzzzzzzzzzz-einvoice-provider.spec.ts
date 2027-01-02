@@ -114,7 +114,7 @@ test('no answer: the server tries again by itself, and Try again now does it at 
   // the first one is left to the server: one minute, and its look every half minute
   await expect.poll(async () => (await api(page, 'get', `/einvoicing/invoice/${invs[0]!.id}`)).send.status, { timeout: 110_000, intervals: [3000] }).toBe('sent')
   await openDoc(page, invs[0]!.docNo); await page.getByTestId('einv-send-history').click()
-  await expect(page.getByTestId('einv-send-attempts')).toContainText('PROfix · Send: Sent')
+  await expect(page.getByTestId('einv-send-attempts')).toContainText('PROfixs · Send: Sent')
   await shot(page, '06-tried-again-by-itself', 'einv-send')
   await page.getByTestId('einv-send-check').click()
   await expect(status(page)).toHaveText('Accepted (test)'); await buttons(page, [])

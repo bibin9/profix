@@ -3,7 +3,7 @@ import { test, expect, type Page, type BrowserContext, devices } from '@playwrig
 import { forgetBranches } from './branch-memory'
 
 /* Report step 3B (21 Dec, e-invoicing design PR 2): the connection layer, a status for every document, and Send, on the
-   test connection, which never leaves PROfix. From first step to last:
+   test connection, which never leaves PROfixs. From first step to last:
    - Off by default: no Send anywhere, and the banner says nothing is sent.
    - Finance saves the key (only its last four characters are shown again), tests it and switches sending on.
    - A ready invoice: Send, then Sent (test) with Check status only, then Accepted (test) with no button at all.
@@ -118,7 +118,7 @@ test('Finance saves the key (shown again only as its last four characters), test
   expect(await page.content()).not.toContain(KEY)
   await page.getByTestId('einv-test').click()
   await expect(page.getByTestId('einv-test-result')).toContainText('Passed')
-  await expect(page.getByTestId('einv-test-note')).toContainText('Nothing leaves PROfix')
+  await expect(page.getByTestId('einv-test-note')).toContainText('Nothing leaves PROfixs')
   await page.getByTestId('einv-sending-on').click()
   await expect(page.getByTestId('einv-sending')).toContainText('Sending is on')
   await expect(page.getByTestId('einv-sending-on')).toHaveCount(0)

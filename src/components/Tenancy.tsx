@@ -266,7 +266,7 @@ export function MultiCompanyPromo() {
   ]
   return (
     <div className="mc-promo" data-testid="mc-promo">
-      <div className="mc-head"><span className="mc-new">New</span> Multi-company: run many businesses on one PROfix</div>
+      <div className="mc-head"><span className="mc-new">New</span> Multi-company: run many businesses on one PROfixs</div>
       <div className="mc-grid">{items.map(([ic, h, p]) => <div key={h} className="mc-item"><span className="mc-ic">{ic}</span><div><b>{h}</b><span>{p}</span></div></div>)}</div>
     </div>
   )
@@ -302,7 +302,7 @@ export function OrganizationPage() {
           ]} />
         </Section>
         <Section title={<span className="iso-title"><Lock size={15} /> Separate books</span>}>
-          <p className="small muted" style={{ marginTop: 0 }}>Everything below belongs to <b>{tenant.name}</b> only. Other companies on PROfix cannot see it, and their records never appear here.</p>
+          <p className="small muted" style={{ marginTop: 0 }}>Everything below belongs to <b>{tenant.name}</b> only. Other companies on PROfixs cannot see it, and their records never appear here.</p>
           <ul className="iso-list" data-testid="iso-list">
             <li><Check size={14} /> Chart of accounts: <b>{st.accounts}</b> accounts, own ledgers and journals</li>
             <li><Check size={14} /> Currency <b>{st.currency}</b>, fiscal year from <b>{fy}</b>{data.company.lockDate ? <>, books closed to {fmtDate(data.company.lockDate)}</> : null}</li>
@@ -370,7 +370,7 @@ export function AdminConsole() {
         <Btn icon={<ArrowLeft size={16} />} onClick={back} data-testid="admin-back">Back to {cur.name}</Btn>
       </header>
       <main className="admin-main">
-        <div className="admin-intro"><h1>All companies</h1><p className="muted">Every company (tenant) on this PROfix platform. Each one has completely separate books; this console sees plans, status and usage, and can act on a whole company. <span className="small">Demo: anyone can open it here. In production only platform staff can.</span></p></div>
+        <div className="admin-intro"><h1>All companies</h1><p className="muted">Every company (tenant) on this PROfixs platform. Each one has completely separate books; this console sees plans, status and usage, and can act on a whole company. <span className="small">Demo: anyone can open it here. In production only platform staff can.</span></p></div>
         <div className="admin-kpis">
           <div className="akpi"><span>Companies</span><b data-testid="akpi-total">{list.length}</b></div>
           <div className="akpi"><span>Active, paying</span><b>{list.filter(t => t.status === 'active').length}</b></div>

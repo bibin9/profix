@@ -119,7 +119,7 @@ export function SalesReportsPage() {
           <Btn icon={<Wand2 size={16} />} onClick={() => builderLink(spec)} data-testid="sr-builder">Customise</Btn>
         </>} />
       <div className="print-header">
-        <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand>
+        <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfixs</PrintBrand>
         <h1>{tr(def.name)}</h1><div>{period}</div>
       </div>
       <div className={cx('rb', side.off && 'list-away')}>

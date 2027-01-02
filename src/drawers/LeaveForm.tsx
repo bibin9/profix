@@ -1,5 +1,5 @@
 /* Leave request on the server (22 Dec, moved out of the Leave page): the same form opens on the page and in the panel that changes
- * a request saved as a draft. PROfix save concept: Save keeps a draft; Submit sends it for a decision. */
+ * a request saved as a draft. PROfixs save concept: Save keeps a draft; Submit sends it for a decision. */
 import { useEffect, useState } from 'react'
 import { useApp } from '../lib/store'
 import { asDraft, createLeaveOnServer, employeesOnServer, isDraftSaved, type DraftEdit, type SEmployeeRow, type SLeave } from '../lib/server'

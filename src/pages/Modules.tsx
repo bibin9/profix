@@ -139,7 +139,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs: ownTabs, searc
   /** 20 Dec: the records that are the signed-in person's own (they made it, or it is in their name). Given, a Mine button
    *  with its count narrows the list to them. */
   mine?: (r: Row) => boolean
-  /** BR-104 stage 3 (PROfix save concept): the posting document types whose saved drafts this list shows under a Draft tab */
+  /** BR-104 stage 3 (PROfixs save concept): the posting document types whose saved drafts this list shows under a Draft tab */
   drafts?: PostingDocType[]
 }) {
   const { server: onServer } = useApp()

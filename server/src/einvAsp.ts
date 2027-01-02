@@ -8,7 +8,7 @@ import { call, NoAnswer, type Reply } from './aspHttp.js'
    its own: only the ASP's answer does.
 
    Two connectors exist:
-   - test: never leaves PROfix. It checks the XML as an ASP would, gives a reference and answers status checks, brings sample
+   - test: never leaves PROfixs. It checks the XML as an ASP would, gives a reference and answers status checks, brings sample
      supplier e-invoices, and every status it gives is stored as a test.
    - http (25 Dec): a provider's own web API, described in Setup: its address, how it signs in, and where its answers keep the
      reference, the status and the reason. Most providers need no code. One that works differently (a signed upload, a file
@@ -26,7 +26,7 @@ export interface Conn { key: string; config: ProviderConfig }
 export interface AspConnector {
   id: string
   name: string
-  /** true: nothing leaves PROfix, and every status is marked as a test */
+  /** true: nothing leaves PROfixs, and every status is marked as a test */
   test: boolean
   /** checks the key works; the message says why when it does not */
   check(c: Conn): Promise<{ ok: boolean; message: string }>
@@ -38,7 +38,7 @@ export interface AspConnector {
   /** the suppliers' e-invoices waiting at the ASP; the XML comes along, or is asked for one by one */
   inbox(c: Conn, samples: () => Promise<{ id: string; xml: string }[]>): Promise<{ id: string; xml?: string }[]>
   fetchOne(c: Conn, id: string): Promise<string>
-  /** tells the ASP that PROfix has it */
+  /** tells the ASP that PROfixs has it */
   taken(c: Conn, id: string): Promise<void>
 }
 
@@ -55,7 +55,7 @@ export const testConnector: AspConnector = {
   id: 'test', name: 'Test connection', test: true,
   async check({ key }) {
     return key.trim().length >= 12
-      ? { ok: true, message: 'The test connection answered. Nothing leaves PROfix on it.' }
+      ? { ok: true, message: 'The test connection answered. Nothing leaves PROfixs on it.' }
       : { ok: false, message: 'The test connection takes any key of 12 characters or more.' }
   },
   async submit({ key }, doc) {

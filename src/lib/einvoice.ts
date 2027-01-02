@@ -18,13 +18,13 @@ const fail = (m: string): never => { throw new PostingError(m) }
 export type AspId = 'demo' | 'wafeq' | 'flick' | 'complyance' | 'cleartax'
 export interface AspInfo { id: AspId; name: string; base: string; price: string; ready: boolean; note: string }
 export const ASPS: AspInfo[] = [
-  { id: 'demo', name: 'PROfix Demo ASP (sandbox)', base: 'https://sandbox.asp.profix.example/ae/v1', price: 'Free', ready: true,
+  { id: 'demo', name: 'PROfixs Demo ASP (sandbox)', base: 'https://sandbox.asp.profix.example/ae/v1', price: 'Free', ready: true,
     note: 'Built into this demo. It answers like a real ASP, but nothing leaves the browser and nothing reaches Peppol or the FTA.' },
   { id: 'wafeq', name: 'Wafeq E-Invoicing ASP', base: 'https://api.wafeq.com/ae/v1', price: 'From AED 89 per TRN a month, plus AED 0.20 to 0.35 per document', ready: false,
-    note: 'Published prices and a free sandbox. Connected from the PROfix server in production.' },
-  { id: 'flick', name: 'Flick Network', base: 'https://api.flick.network', price: 'Quote only', ready: false, note: 'Dedicated e-invoicing layer over an existing ERP. Connected from the PROfix server in production.' },
-  { id: 'complyance', name: 'Complyance', base: 'https://api.complyance.io', price: 'Quote only', ready: false, note: 'API-first ASP. Connected from the PROfix server in production.' },
-  { id: 'cleartax', name: 'ClearTax UAE', base: 'https://api.cleartax.com/ae', price: 'Quote only', ready: false, note: 'Own Peppol access point, for larger ERP setups. Connected from the PROfix server in production.' },
+    note: 'Published prices and a free sandbox. Connected from the PROfixs server in production.' },
+  { id: 'flick', name: 'Flick Network', base: 'https://api.flick.network', price: 'Quote only', ready: false, note: 'Dedicated e-invoicing layer over an existing ERP. Connected from the PROfixs server in production.' },
+  { id: 'complyance', name: 'Complyance', base: 'https://api.complyance.io', price: 'Quote only', ready: false, note: 'API-first ASP. Connected from the PROfixs server in production.' },
+  { id: 'cleartax', name: 'ClearTax UAE', base: 'https://api.cleartax.com/ae', price: 'Quote only', ready: false, note: 'Own Peppol access point, for larger ERP setups. Connected from the PROfixs server in production.' },
 ]
 export const aspOf = (id?: AspId) => ASPS.find(a => a.id === id) ?? ASPS[0]
 
@@ -240,7 +240,7 @@ export const DEMO_DELAYS = { delivered: 1500, reported: 3500 }
 /** Connect a company to an ASP. Only the demo sandbox can be reached from the browser. */
 export function connectAsp(d: Data, p: Partial<EInvoiceSettings> & { asp: AspId; apiKey?: string }, by: string) {
   const a = aspOf(p.asp)
-  if (!a.ready) fail(`${a.name} is connected from the PROfix server in production, where its API key stays secret. In this demo, use the demo ASP sandbox.`)
+  if (!a.ready) fail(`${a.name} is connected from the PROfixs server in production, where its API key stays secret. In this demo, use the demo ASP sandbox.`)
   const key = (p.apiKey ?? '').trim()
   const prev = d.einvoice
   const keep = !key && prev && prev.asp === a.id
@@ -445,7 +445,7 @@ export function seedEInvoice(d: Data, T: string) {
     const at = first.events[0].at
     first.status = 'Rejected'; first.submittedAt = undefined; first.aspRef = undefined; first.ftaRef = undefined; first.pdfCopy = false
     first.issues = [{ field: 'BT-48 Buyer TRN', message: 'The customer\'s TRN "10000448270003" is not 15 digits starting with 1.', fix: 'Open the customer and correct the TRN, or mark them as an export customer.' }]
-    first.events = [{ at, step: 'Sent to PROfix Demo ASP (sandbox)' }, { at, step: 'Rejected by the ASP', note: '1 mandatory field failed PINT AE validation' }]
+    first.events = [{ at, step: 'Sent to PROfixs Demo ASP (sandbox)' }, { at, step: 'Rejected by the ASP', note: '1 mandatory field failed PINT AE validation' }]
   }
   for (let i = 0; i < 2; i++) { const x = fetchInbox(d, 'u3', Date.now() - (2 - i) * 3600000); if (x) { x.date = addDays(T, -i - 1); x.dueDate = addDays(x.date, 30) } }
   const booked = d.eInbox?.at(-1)

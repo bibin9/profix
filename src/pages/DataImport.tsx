@@ -132,11 +132,11 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
   const [failed, setFailed] = useState<{ line: number; label: string; message: string }[]>([])
   const tpl = (csv: boolean) => {
     const head = templateHeader(kind)
-    if (csv) downloadText(`profix-import-${kind}.csv`, head.map(csvEscape).join(',') + '\n')
-    else downloadBytes(`profix-import-${kind}.xlsx`, writeSheet(def.label, [`PROfix import template: ${def.label}`, 'Keep the header row. Columns marked * are needed for a new record; any other column may be left out. Lines above the header are ignored.'], head, []))
+    if (csv) downloadText(`profixs-import-${kind}.csv`, head.map(csvEscape).join(',') + '\n')
+    else downloadBytes(`profixs-import-${kind}.xlsx`, writeSheet(def.label, [`PROfixs import template: ${def.label}`, 'Keep the header row. Columns marked * are needed for a new record; any other column may be left out. Lines above the header are ignored.'], head, []))
   }
   const current = exportRows(data, kind)
-  const errCsv = () => downloadText(`profix-import-${kind}-errors.csv`, [[...templateHeader(kind), 'Error'], ...checked.filter(r => r.status === 'error').map(r => [...def.cols.map(c => r.values[c.key] ?? ''), r.errors.join(' ')])].map(r => r.map(csvEscape).join(',')).join('\n') + '\n')
+  const errCsv = () => downloadText(`profixs-import-${kind}-errors.csv`, [[...templateHeader(kind), 'Error'], ...checked.filter(r => r.status === 'error').map(r => [...def.cols.map(c => r.values[c.key] ?? ''), r.errors.join(' ')])].map(r => r.map(csvEscape).join(',')).join('\n') + '\n')
   return <>
     <Section title="1. What are you bringing in?">
       <div className="imp-kinds" data-testid="imp-kinds">
@@ -153,7 +153,7 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
       <div className="imp-actions">
         <Btn icon={<FileSpreadsheet size={15} />} onClick={() => tpl(false)} data-testid="imp-template">Download template (.xlsx)</Btn>
         <Btn icon={<Download size={15} />} onClick={() => tpl(true)}>Template as CSV</Btn>
-        {current.length > 0 && <Btn icon={<Download size={15} />} onClick={() => downloadBytes(`profix-${kind}-current.xlsx`, writeSheet(def.label, [], templateHeader(kind), current.map(c => ({ cells: c }))))} title="Correct them in Excel and import the file back" data-testid="imp-current">Download current {def.label.toLowerCase()} ({current.length})</Btn>}
+        {current.length > 0 && <Btn icon={<Download size={15} />} onClick={() => downloadBytes(`profixs-${kind}-current.xlsx`, writeSheet(def.label, [], templateHeader(kind), current.map(c => ({ cells: c }))))} title="Correct them in Excel and import the file back" data-testid="imp-current">Download current {def.label.toLowerCase()} ({current.length})</Btn>}
         <Btn variant="ghost" onClick={() => load([templateHeader(kind), ...sampleRows(data, kind)], 'Sample rows')} data-testid="imp-sample">Try with sample rows</Btn>
       </div>
       {cols && <table className="dt compact-table imp-cols" data-testid="imp-cols"><thead><tr><th>Column</th><th>Needed</th><th>What to enter</th><th>Example</th></tr></thead>

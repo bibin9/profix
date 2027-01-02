@@ -423,7 +423,7 @@ export function TransferNew({ preset, edit, start }: { /** 28 Dec: what Copy on 
   const shortWhy = short.length ? tf(server ? 'Not enough stock in {wh}: {lines}. You can save the draft now; submit it once the stock is there.' : 'Not enough stock in {wh}: {lines}. Lower the quantity or choose another source warehouse to dispatch; you can still save a draft.', { wh: idx.whs.get(fromWh)?.name ?? fromWh, lines: short.map(l => tf('{sku} needs {qty}, {avail} available', { sku: l.sku, qty: fmtQty(l.qty), avail: fmtQty(l.avail) })).join('; ') }) : ''
   const save = (dispatch: boolean) => {
     if (server) {
-      // PROfix save concept (22 Dec): one Save, always a draft; Submit on it dispatches. Process Setup can switch the draft off.
+      // PROfixs save concept (22 Dec): one Save, always a draft; Submit on it dispatches. Process Setup can switch the draft off.
       void serverAct(() => old ? updateTransferOnServer(old.id, { fromWh, toWh, note, lines }) : transferOnServer({ fromWh, toWh, note, lines }),
         r => old ? `Transfer ${r.docNo} changed. It is still a draft: submit it to dispatch the stock.` : draftSaved(r, `Transfer ${r.docNo}`, `Transfer ${r.docNo} saved as draft. Submit it to dispatch the stock.`, `Transfer ${r.docNo} saved and dispatched. Stock is now in transit.`))
         .then(async r => { if (r) { await att.uploadTo('transfer', r.id); openDrawer({ kind: 'transfer', id: r.id }, true) } })
@@ -1119,7 +1119,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
     if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc, roundOff: ro }, { salesmanId, customerRef: lpo, costCentre: cc }, false, declines, accepted),
       r => r.waiting ? (r.id ? `${quote.no} accepted. Sales order ${r.docNo} saved as draft. ${r.waiting}` : `${quote.no} is not accepted yet. ${r.waiting}`) : r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged.`)
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
-    // PROfix save concept (BR-104 stage 3): Save keeps the invoice as a draft; Submit posts it (and issues the stock)
+    // PROfixs save concept (BR-104 stage 3): Save keeps the invoice as a draft; Submit posts it (and issues the stock)
     if (direct) return void serverAct(() => asDraft({ docType: 'invoice', form: { customerId, salesmanId, invDate, saleType, wh, lines, discount, roundOff, riskReason, fxp, cc, adv: adv.form, pay: sale.form }, summary: { party: d.customers.find(c => c.id === customerId)?.name ?? '', amount: invTotalForDraft(), date: invDate, text: lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ') }, edit: postingDraft, files: id => att.uploadTo('posting_draft', id) },
       () => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, roundOff: ro, riskReason: reason, salesmanId: salesmanId || undefined, fx: saveFx, saleType, payment: sale.body, costCentre: cc || undefined, advances: adv.body })), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
       .then(async r => { if (r) { await att.uploadTo('sales_invoice', r.id); openDrawer({ kind: 'invoice', id: r.id }, true) } })
@@ -1331,7 +1331,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   // server mode (9 Dec): the order goes order → delivery note → invoice. The server says which step is next for this user
   // and, per line, what is still to go out and what went out but is not invoiced yet.
   const flow = server ? so.serverFlow : undefined
-  // 20 Dec (PROfix concept): Submit on a draft. A customer rated D needs a reason to sell on credit: the box shows on the order
+  // 20 Dec (PROfixs concept): Submit on a draft. A customer rated D needs a reason to sell on credit: the box shows on the order
   const submitSo = () => void serverAct(async () => {
     try { return await submitSOOnServer(so.id, riskAsk?.reason.trim() || sessionStorage.getItem(`so-risk-${so.id}`) || undefined) }
     catch (e) { if (e instanceof ApiError && e.code === 'customer_risk' && /give a reason/.test(e.message)) setRiskAsk({ why: e.message, reason: riskAsk?.reason ?? '' }); throw e }
@@ -1368,7 +1368,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const partLines = () => Object.entries(part).map(([sku, v]) => ({ sku, qty: Number(v) || 0 })).filter(x => x.qty > 0)
   const byLineNo = (lines: { sku: string; qty: number }[]) => lines.map(x => ({ lineNo: so.lines.find(l => l.sku === x.sku)?.lineNo ?? fl(x.sku)?.lineNo ?? 0, qty: x.qty })).filter(x => x.lineNo > 0 && x.qty > 0)
   // the delivery note alone, from the order: stock leaves the warehouse; the invoice follows for what went out
-  // 22 Dec (PROfix save concept): it is kept as a draft, with its lines named; Submit sends the goods out
+  // 22 Dec (PROfixs save concept): it is kept as a draft, with its lines named; Submit sends the goods out
   const named = (lines: OutLine[]) => lines.map(x => { const l = so.lines.find(y => y.lineNo === x.lineNo) ?? so.lines.find(y => y.sku === fl(flow?.lines.find(z => z.lineNo === x.lineNo)?.sku ?? '')?.sku); // after the order's discount, as the invoice is posted
     const net = l?.lineNet != null && l.qty ? round2(l.lineNet * x.qty / l.qty) : round2(x.qty * (l?.price ?? 0))
     return { ...x, sku: l?.sku ?? '', price: x.qty ? round2(net / x.qty) : 0, net, rate: rateOf(taxCodes, l?.tax) ?? VAT_RATE } })
@@ -1463,7 +1463,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
       // (nothing delivered or invoiced, 10 Dec rule); Print while the order is not cancelled.
       top={<>
         {so.status !== 'Cancelled' && <Btn icon={<Eye size={16} />} onClick={() => printSalesOrder(idx.data, so)} data-testid="so-print">Preview / PDF</Btn>}
-        {/* BR-108 (20 Dec): Email with the order's PDF, sent from PROfix once the company's mail account is set up */}
+        {/* BR-108 (20 Dec): Email with the order's PDF, sent from PROfixs once the company's mail account is set up */}
         {so.status !== 'Cancelled' && <EmailButton perm={['sales', 'view']} testid="so-email" vars={() => { const c = idx.customers.get(so.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: so.no, date: fmtDate(so.date), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(() => printSalesOrder(idx.data, so))} doc={server ? { type: 'sales_order', id: so.id } : undefined}
           draft={() => { const c = idx.customers.get(so.customerId); return { to: c?.email ?? '', subject: `Sales order ${so.no}`, attachment: `${docFile(idx.data.company, { no: so.no, party: c?.name, type: 'Sales Order', date: so.date })}.pdf`,
             body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our sales order confirmation ${so.no} dated ${fmtDate(so.date)}.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />}
@@ -1672,7 +1672,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
         {/* Round 2: the one Record delivery receipt button (the Delivery receipt card no longer repeats it), while something waits to be signed for */}
         {receiptDue && !drcOpen && <Btn variant={next === 'receipt' ? 'primary' : undefined} icon={<PackageCheck size={16} />} onClick={() => setDrcOpen(true)} data-testid="inv-drc">Record delivery receipt</Btn>}
         {!inv.opening && <WhatsAppButton perm={['sales', 'view']} testid="inv-wa" draft={() => draftForInvoice(idx.data, inv.id)} pdf={() => printedHtml(print)} />}
-        {/* 21 Dec (stationery checklist 8.8): Email with the invoice PDF; sent from PROfix once the company's mail account is set up */}
+        {/* 21 Dec (stationery checklist 8.8): Email with the invoice PDF; sent from PROfixs once the company's mail account is set up */}
         {!inv.opening && <EmailButton perm={['sales', 'view']} testid="inv-email" vars={() => { const c = idx.customers.get(inv.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: inv.no, date: fmtDate(inv.date), amount: fmtAED(inv.total), dueDate: fmtDate(inv.dueDate), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(print)} doc={server ? { type: 'invoice', id: inv.id } : undefined}
           draft={() => { const c = idx.data.customers.find(x => x.id === inv.customerId); return { to: c?.email ?? '', subject: `Tax invoice ${inv.no}`, attachment: `${docFile(idx.data.company, { no: inv.no, party: c?.name, type: 'Tax Invoice', date: inv.date })}.pdf`,
             body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our tax invoice ${inv.no} dated ${fmtDate(inv.date)} for ${fmtAED(inv.total)}, due on ${fmtDate(inv.dueDate)}.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />}
@@ -1826,7 +1826,7 @@ function InvoicePayOnServer({ inv, bal, onDone }: { inv: import('../lib/types').
   const [asAdvance, setAsAdvance] = useState(false)
   const amount = round2(Number(shown || bal))
   const excess = overpaid(amount, bal)
-  // 22 Dec (PROfix save concept): kept as a customer receipt draft, edited in the customer receipt form; Submit records it
+  // 22 Dec (PROfixs save concept): kept as a customer receipt draft, edited in the customer receipt form; Submit records it
   const pay = () => void serverAct(() => asDraft({ docType: 'receipt', form: { cust: inv.customerId, branchId: inv.branchId, bank, date: today(), ref: ref.trim(), ticked: [inv.id], amt: shown, asAdvance, typed: {} },
     summary: { party: idx.customers.get(inv.customerId)?.name ?? '', amount, date: today(), text: [ref.trim(), inv.no].filter(Boolean).join(' · ') }, over: true },
     () => receiptOnServer({ customerId: inv.customerId, date: today(), bankAccount: bank, amount, reference: ref.trim(), allocations: [{ invoiceId: inv.id, amount: Math.min(amount, bal) }] })),

@@ -1,6 +1,6 @@
-# PROfix server (production)
+# PROfixs server (production)
 
-The production backend for PROfix: a TypeScript API (Fastify) over PostgreSQL. The browser prototype in
+The production backend for PROfixs: a TypeScript API (Fastify) over PostgreSQL. The browser prototype in
 the repository root is untouched and keeps working on its own; its screens will move onto this API
 module by module.
 
@@ -55,7 +55,7 @@ All from posted documents and the ledger; finance only. A user limited to some b
 
 ## The screens on the server (server mode)
 
-`npm run build:server` in the repository root builds the PROfix screens with `VITE_SERVER=1` into `dist-server`.
+`npm run build:server` in the repository root builds the PROfixs screens with `VITE_SERVER=1` into `dist-server`.
 Started with `WEB_DIR=../dist-server`, the server serves them on the same origin as `/api`, so the session cookie
 works. In that build:
 - Sign-in is by email and password against `/api/auth/login`. The demo's user switch and company switcher are hidden.
@@ -97,7 +97,7 @@ stops the deploy) and is healthy when `/api/health` answers. `npm run seed` can 
 
 ## Where the code comes from
 
-Built new for PROfix, reusing proven pieces (read only) from two earlier projects:
+Built new for PROfixs, reusing proven pieces (read only) from two earlier projects:
 - **SuperFixERP**: exact money handling with decimal.js (`src/money.ts`), row-level security with a
   non-owner application role (`migrations/003_row_security.sql`, `db/grants.sql`), and, next, its stock
   ledger and posting engine patterns.
@@ -305,7 +305,7 @@ on the database URL. See *Smart alerts and AI Ask* in the main README for the ru
 ## Connecting an e-invoicing provider (ASP)
 
 **Finance › E-Invoicing › Setup › Connection** works with any accredited provider that takes documents over a web API. Until one
-is connected, the built-in test connection is used, and it never leaves PROfix.
+is connected, the built-in test connection is used, and it never leaves PROfixs.
 
 1. Ask the provider for its API documentation, a sandbox address and a sandbox key.
 2. **Connect your provider:** its name, **Sandbox**, the API address and how it signs in (bearer token, a key header, or OAuth
@@ -391,7 +391,7 @@ Tests: `tests/einvoice-provider.test.ts` and `../e2e-server/*-einvoice-provider.
 
 ## Next
 
-Connect the PROfix screens to this server, then run every business flow end to end for each role with screenshots.
+Connect the PROfixs screens to this server, then run every business flow end to end for each role with screenshots.
 
 ## Backups (Settings › Backups)
 

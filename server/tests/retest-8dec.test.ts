@@ -94,7 +94,7 @@ test('R02: the purchase order lists each goods receipt with its own number, date
 test('R04: a missing file is a 404, never the page; screens and shared screen addresses still work', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'profix-web-'))
   await mkdir(path.join(dir, 'assets'))
-  await writeFile(path.join(dir, 'index.html'), '<!doctype html><title>PROfix</title>')
+  await writeFile(path.join(dir, 'index.html'), '<!doctype html><title>PROfixs</title>')
   await writeFile(path.join(dir, 'assets', 'index-NEW.js'), 'console.log(1)')
   const web = await buildApp(db, { webDir: dir })
   try {

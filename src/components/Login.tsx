@@ -106,7 +106,7 @@ export function Login({ onChangeIndustry }: { onChangeIndustry?: () => void } = 
   )
 }
 
-/** Server mode: sign in with email and password against the PROfix server. */
+/** Server mode: sign in with email and password against the PROfixs server. */
 export function ServerLogin() {
   const { serverSignIn, prefs, setPrefs, busy } = useApp()
   const ar = prefs.lang === 'ar'
@@ -136,17 +136,17 @@ export function ServerLogin() {
         <ul className="login-chips-srv" aria-hidden>{(ar ? ['المخزون', 'المبيعات', 'المشتريات', 'المالية وضريبة القيمة المضافة'] : ['Inventory', 'Sales', 'Purchasing', 'Finance & VAT']).map(x => <li key={x}>{x}</li>)}</ul>
         <div className="lv-promise" data-testid="login-promise">
           <p className="lv-promise-big">{ar ? <><span className="lv-grad">نحن نتكيّف معك.</span> لا أن تتكيّف أنت معنا.</> : <><span className="lv-grad">We adapt to you.</span> Not the other way round.</>}</p>
-          <p className="lv-promise-sub">{ar ? 'طريقة عملك، موافقاتك، تقاريرك. يُجهَّز PROfix حول الطريقة التي تعمل بها شركتك اليوم.' : 'Your workflow, your approvals, your reports. PROfix is set up around the way your business already works.'}</p>
+          <p className="lv-promise-sub">{ar ? 'طريقة عملك، موافقاتك، تقاريرك. يُجهَّز PROfixs حول الطريقة التي تعمل بها شركتك اليوم.' : 'Your workflow, your approvals, your reports. PROfixs is set up around the way your business already works.'}</p>
           <ul className="lv-promise-tags" aria-hidden>{(ar ? ['حسب نشاطك', 'العربية والإنجليزية', 'كل الفروع بدخول واحد'] : ['Shaped to your industry', 'English & العربية', 'Every branch, one login']).map(x => <li key={x}><Sparkles size={13} />{x}</li>)}</ul>
         </div>
         <LoginScene ar={ar} />
-        <ul className="login-feats" aria-label={ar ? 'ما يقدمه PROfix' : 'What PROfix does'}>
+        <ul className="login-feats" aria-label={ar ? 'ما يقدمه PROfixs' : 'What PROfixs does'}>
           {([[Boxes, ar ? 'مخزون لكل فرع ومستودع' : 'Stock for every branch and store', ar ? 'استلام وصرف وتحويل لحظي' : 'Receive, issue and transfer in real time'],
             [Landmark, ar ? 'فواتير جاهزة لضريبة القيمة المضافة' : 'VAT-ready invoicing', ar ? 'المبيعات والمقبوضات والحسابات معًا' : 'Sales, receipts and accounts together'],
             [ShieldCheck, ar ? 'صلاحيات حسب الدور' : 'Role-based access', ar ? 'كل مستخدم يرى ما يخصه فقط' : 'Everyone sees only what is theirs']] as const).map(([I, t, d]) =>
             <li key={t}><span className="login-feat-ico"><I size={18} /></span><span><b>{t}</b><small>{d}</small></span></li>)}
         </ul>
-        <p className="login-foot">© {new Date().getFullYear()} PROfix · {ar ? 'اتصال آمن ومشفّر' : 'Secure, encrypted connection'}</p>
+        <p className="login-foot">© {new Date().getFullYear()} PROfixs · {ar ? 'اتصال آمن ومشفّر' : 'Secure, encrypted connection'}</p>
         <span className="login-glow g1" aria-hidden /><span className="login-glow g2" aria-hidden />
       </section>
       <section className="login-panel">

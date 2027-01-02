@@ -138,7 +138,7 @@ export function overdueInvoices(d: Data, customerId: string, asOf = today(), gra
 
 /* ---------------- last rates ---------------- */
 export interface LastRate { date: string; price: number; qty: number; doc: string; docId: string; list?: number; disc?: number
-  /** 21 Dec: a past sale imported from Tally (no PROfix document to open) */
+  /** 21 Dec: a past sale imported from Tally (no PROfixs document to open) */
   tally?: boolean }
 /** A past sale imported from Tally as a last rate: the net rate per unit, with its voucher number. */
 const fromTally = (h: import('./types').SalesHistoryRow): LastRate => ({ date: h.date, price: h.qty ? Math.round(h.amount / h.qty * 10000) / 10000 : h.rate, qty: h.qty, doc: `Tally ${h.voucherNo}`, docId: '', ...(h.discount ? { list: h.rate, disc: h.discount } : {}), tally: true })

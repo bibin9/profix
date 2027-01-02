@@ -566,7 +566,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'create')
     // dispatch: create and dispatch in one step (UAT retest 1). Both happen in one transaction, so a dispatch that is refused
     // (not enough stock) leaves nothing behind: no draft and no transfer number used up.
-    // draft (22 Dec, PROfix save concept): the screen's one Save keeps a draft and Submit dispatches it; where Process Setup
+    // draft (22 Dec, PROfixs save concept): the screen's one Save keeps a draft and Submit dispatches it; where Process Setup
     // switches the draft off for transfers, it is submitted as soon as it is saved
     const { dispatch, draft, ...b } = TransferIn.extend({ dispatch: z.boolean().optional(), draft: z.boolean().optional() }).parse(req.body)
     if (dispatch) requirePerm(p, 'inventory', 'post')
@@ -756,7 +756,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       requireBranch(p, to.branchId)
       if (b.neededBy && b.neededBy < b.date) throw badRequest('The needed-by date cannot be before the request date.')
       const t0 = await createTransferDraft(tx, p, { ...b, notes: b.notes }, req.ip)
-      // PROfix: Save makes a draft; Send request (Submit) puts it before the sending branch
+      // PROfixs: Save makes a draft; Send request (Submit) puts it before the sending branch
       await tx.query(`UPDATE transfer SET kind=$3, needed_by=$4, reason=$5 WHERE company_id=$1 AND id=$2`,
         [p.companyId, t0.id, from.branchId === to.branchId ? 'transfer' : 'request', b.neededBy ?? null, b.reason])
       await tx.query(`UPDATE transfer_line SET requested_qty=qty WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, t0.id])

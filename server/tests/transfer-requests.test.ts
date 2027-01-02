@@ -46,7 +46,7 @@ test('Abu Dhabi asks Sharjah for 100: status Requested, nothing moves, the reaso
   assert.equal((await call('POST', '/api/transfers/request', AUH, { fromWh: 'WH-SHJ', toWh: 'WH-AUH-MUS', reason: '', lines: [{ sku: SKU, qty: 100 }] })).statusCode, 400)
   const before = await onHand('WH-SHJ')
   const draft = await ok(call('POST', '/api/transfers/request', AUH, { fromWh: 'WH-SHJ', toWh: 'WH-AUH-MUS', neededBy: '2099-01-01', reason: 'Site order for Mussafah', lines: [{ sku: SKU, qty: 100 }] }))
-  // PROfix: Save makes a draft; Sharjah sees nothing it can do with it yet
+  // PROfixs: Save makes a draft; Sharjah sees nothing it can do with it yet
   assert.equal(draft.status, 'draft')
   assert.deepEqual(draft.actions, ['edit', 'cancel', 'submit_request'])
   assert.deepEqual((await ok(call('GET', `/api/transfers/${draft.id}`, WH))).actions, [])

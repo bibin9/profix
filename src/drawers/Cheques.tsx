@@ -93,7 +93,7 @@ export function PDCNew({ direction, partyId, draft, start }: { direction: 'in' |
     if (server) {
       const p = { chequeNo, chequeDate, amount: Number(amount || total) }
       const who = (inbound ? idx.data.customers : idx.data.suppliers).find(x => x.id === party)?.name ?? ''
-      // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit records the cheque
+      // PROfixs save concept (BR-104 stage 3): Save keeps a draft; Submit records the cheque
       void serverAct(() => asDraft({ docType: 'pdc', form: { direction, party, picked: sel, amount, chequeNo, bankName, chequeDate }, summary: { party: who, amount: p.amount, date: chequeDate, text: [inbound ? 'Cheque received' : 'Cheque issued', chequeNo.trim(), bankName.trim()].filter(Boolean).join(' · ') }, edit: draft },
         () => inbound ? receivePdcOnServer({ ...p, customerId: party, bankName, invoiceIds: sel }) : issuePdcOnServer({ ...p, supplierId: party, billIds: sel })),
         r => inbound ? `Cheque ${r.docNo} recorded as in hand. The invoices are settled; the bank sees it when it clears.` : `Cheque ${r.docNo} issued. The bills are settled; the bank pays it when presented.`)

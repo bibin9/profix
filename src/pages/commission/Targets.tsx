@@ -38,7 +38,7 @@ function OwnFigures() {
   useReading(d === undefined)
   if (d === null || (d && !d.figures.length && !d.rights.policies)) return null
   return <Section title="Your own figures" actions={<><input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} aria-label={tAttr('Month')} data-testid="cf-month" />{d?.rights.policies && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setAdding(true)} data-testid="cf-new">New figure</Btn>}</>}>
-    <p className="small muted">{t('For commission rules of your own: what PROfix does not know, such as a customer rating.')}</p>
+    <p className="small muted">{t('For commission rules of your own: what PROfixs does not know, such as a customer rating.')}</p>
     {!d ? <p className="muted">{t(waitText(d, ''))}</p> : d.figures.length > 0 && <>
       <div data-testid="cf-table"><DataTable cols={[{ key: 'name', label: 'Salesman', sticky: true, card: 'title' }, ...d.figures.map((f, i) => ({ key: f.id, label: `${f.name}${unitOf(f)}`, type: 'num' as const, ...(i === 0 ? { card: 'amount' as const } : {}) }))]} rows={d.people.map(p => ({ _id: p.id, name: p.name, ...Object.fromEntries(d.figures.map(f => { const v = d.values.find(x => x.figureId === f.id && x.userId === p.id); return [f.id, v ? n(v.value) : null] })) }))}
         onRowClick={d.rights.targets ? r => setOpen(String(r._id)) : undefined} rowName={r => String(r.name)} empty="No salesmen yet. Add them in Sales, Salesmen." /></div>

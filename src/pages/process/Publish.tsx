@@ -67,7 +67,7 @@ export function ImportPop({ setup, tpl, parties, onClose, onUse }: { setup: Setu
     if (!f) return
     setRead(null); setFile(null); setPick({}); setErr('')
     let body: unknown
-    try { if (f.size > 900_000) throw new Error(); body = JSON.parse(await f.text()) } catch { setErr(tx('This is not a workflow file from PROfix, or it was changed after it was exported.')); return }
+    try { if (f.size > 900_000) throw new Error(); body = JSON.parse(await f.text()) } catch { setErr(tx('This is not a workflow file from PROfixs, or it was changed after it was exported.')); return }
     const r = await ask(body, {})
     if (r) { setFile({ name: f.name, body }); setRead(r); setPick(Object.fromEntries(r.missing.filter(m => m.suggest).map(m => [keyOf(m), m.suggest!]))) }
   }

@@ -1,5 +1,5 @@
 /*
- * Install PROfix on a phone or tablet home screen (mobile review 15 Dec). Same server, same database, same sign-in: the
+ * Install PROfixs on a phone or tablet home screen (mobile review 15 Dec). Same server, same database, same sign-in: the
  * installed app is this web app opened full screen, so there is nothing separate to keep up to date.
  * - Android, Chrome, Edge and Samsung Internet offer their own install box: we keep the browser's offer and open it from
  *   the user menu's "Install app".

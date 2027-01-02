@@ -18,7 +18,7 @@ export function CampaignSend({ c }: { c: Campaign }) {
   useEffect(() => { if (!live) return; const t = setInterval(() => void reload(), s?.state === 'sending' ? 5000 : 30_000); return () => clearInterval(t) }, [live, s?.state, reload])
   if (!s) return error ? <p className="small neg" role="alert">{error}</p> : null
   if (s.state === 'none') return null
-  if (s.state === 'before') return <p className="small muted" data-testid="cmp-before">{tr('This one was marked as sent before PROfix sent campaigns itself, so nothing is known about its messages.')}</p>
+  if (s.state === 'before') return <p className="small muted" data-testid="cmp-before">{tr('This one was marked as sent before PROfixs sent campaigns itself, so nothing is known about its messages.')}</p>
   const act = async (step: 'send' | 'stop' | 'retry', body: object, ok: string) => { if (await serverAct(() => campaignDoOnServer(c.id, step, body), ok) !== undefined) { setAsk(null); await reload() } }
   const wa = c.channel === 'WhatsApp', n = s.reach ?? 0, who = tCount(n, 'person', 'people'), minutes = Math.ceil(n / (s.perMinute || 20))
   return <div className="cmp-send" data-testid="cmp-send-box">
@@ -28,7 +28,7 @@ export function CampaignSend({ c }: { c: Campaign }) {
     </> : <>
       <p data-testid="cmp-state"><b>{s.state === 'scheduled' ? tf('Goes out on {day}', { day: when(s.next!) }) : s.state === 'sending' ? tr('Being sent') : tr('Sent')}</b>{s.wait ? <span className="neg small"> · {whyFailed(s.wait)} {s.next ? tf('Next try {time}.', { time: s.next.slice(11, 16) }) : ''}</span> : null}</p>
       <div className="cmp-funnel cmp-sent" data-testid="cmp-sending">{([['Waiting', s.waiting, 'waiting'], ['Sent', s.sent, 'sent'], ...(wa ? [['Delivered', s.delivered, 'delivered'], ['Read', s.read, 'read']] : []), ['Answered', s.replied, 'replied'], ['Failed', s.failed, 'failed'], ['Not sent', s.stopped, 'stopped'], ['Asked to stop', s.optedOut, 'out']] as [string, number | undefined, string][]).filter(([, v, id]) => !!v || ['sent', 'delivered', 'read', 'replied'].includes(id)).map(([k, v, id]) => <div key={k} data-testid={`cmp-n-${id}`}><small>{tr(k)}</small><b>{v ?? 0}</b></div>)}</div>
-      <p className="small muted">{tr(wa ? 'WhatsApp tells PROfix when a message is delivered and read.' : 'Sent means your mail server took it. Email does not tell whether it was read; an address that does not exist may come back to your mailbox later.')}</p>
+      <p className="small muted">{tr(wa ? 'WhatsApp tells PROfixs when a message is delivered and read.' : 'Sent means your mail server took it. Email does not tell whether it was read; an address that does not exist may come back to your mailbox later.')}</p>
       {!!s.failures?.length && <p><button type="button" className="link small" aria-expanded={fails} onClick={() => setFails(!fails)} data-testid="cmp-fails">{tf('Who did not get it ({n})', { n: s.failures.length })}</button></p>}
       {fails && <DataTable compact rows={(s.failures ?? []).map((f, i) => ({ _id: String(i), ...f, error: whyFailed(f.error) }))} cols={[{ key: 'name', label: 'Name' }, { key: 'address', label: 'Address' }, { key: 'error', label: 'Reason' }]} />}
     </>}

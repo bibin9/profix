@@ -162,7 +162,7 @@ export function ClaimNew({ draft, start }: { draft?: DraftEdit; /** 28 Dec: what
   const set = (i: number, k: string, v: string | boolean) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
   const total = round2(lines.reduce((s, l) => s + (Number(l.amount) || 0) * (l.withVat ? 1.05 : 1), 0))
   const save = () => {
-    // PROfix save concept (22 Dec): Save keeps the claim as a draft; Submit sends it to Finance
+    // PROfixs save concept (22 Dec): Save keeps the claim as a draft; Submit sends it to Finance
     if (server) { void serverAct(() => asDraft({ docType: 'expense_claim', edit: draft, form: { empId, lines }, summary: { party: emps.find(e => e.id === empId)?.name ?? '', amount: total, date: today(), text: lines.map(l => l.description.trim()).filter(Boolean).join('; ') } },
       () => claimOnServer({ empId, lines: lines.map(l => ({ ...l, amount: Number(l.amount) || 0 })) })), 'Claim submitted for approval.').then(r => { if (r) openDrawer({ kind: 'claim', id: r.id }, true) }); return }
     let id = ''; if (act(d => { id = submitClaim(d, { empId, lines: lines.map(l => ({ ...l, amount: Number(l.amount) || 0 })) }, user.id).id }, 'Claim submitted for approval.')) openDrawer({ kind: 'claim', id }, true)

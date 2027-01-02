@@ -1,12 +1,12 @@
 /* WhatsApp for customers: invoices, quotations, statements and payment reminders sent on WhatsApp, with message
    templates and a log of every message.
    Two ways to connect:
-   - Manual: no account needed. PROfix fills in the message and opens WhatsApp (the app or WhatsApp Web) on the user's
-     own phone number through a click-to-chat link (wa.me). The user presses Send in WhatsApp; PROfix logs it.
-   - Meta WhatsApp Cloud API: the company's WhatsApp Business number sends approved templates straight from PROfix,
+   - Manual: no account needed. PROfixs fills in the message and opens WhatsApp (the app or WhatsApp Web) on the user's
+     own phone number through a click-to-chat link (wa.me). The user presses Send in WhatsApp; PROfixs logs it.
+   - Meta WhatsApp Cloud API: the company's WhatsApp Business number sends approved templates straight from PROfixs,
      with the PDF attached, and Meta's status updates (sent, delivered, read, failed) come back to the log.
    The Cloud API adapter shipped here is a demo sandbox that answers inside the browser the way the Graph API does.
-   In production the access token stays on the PROfix server and status updates arrive through Meta's signed webhook.
+   In production the access token stays on the PROfixs server and status updates arrive through Meta's signed webhook.
    Sources: Meta for Developers, WhatsApp Cloud API: Message API and Message Template API (Graph API v25.0). */
 import type { Data } from './types'
 import { PostingError, invoiceBalance } from './engine'
@@ -157,7 +157,7 @@ export function connectWhatsApp(d: Data, x: ConnectInput, by: string, now = Date
     if (!/^\d{10,20}$/.test(waba)) fail('WhatsApp Business Account ID: copy it from the same API Setup page.')
     if (!/^EAA[A-Za-z0-9]{20,}$/.test(token)) fail('Access token: paste the permanent token of a system user (it starts with EAA). A temporary token stops working after 24 hours.')
     const sandbox = /^EAAdemo/.test(token)
-    if (!sandbox) fail('Only the demo sandbox token (starting EAAdemo) connects from the browser. A live token is kept on the PROfix server in production, never in the browser.')
+    if (!sandbox) fail('Only the demo sandbox token (starting EAAdemo) connects from the browser. A live token is kept on the PROfixs server in production, never in the browser.')
     s = { ...s, phoneNumberId: pid, wabaId: waba, tokenHint: '…' + token.slice(-4), env: 'sandbox' }
     log(d, 'GET', `/${pid}?fields=display_phone_number,verified_name,quality_rating`, 200, undefined, { display_phone_number: showNumber(number), verified_name: profileName, quality_rating: 'GREEN', id: pid }, now)
     log(d, 'GET', `/${waba}/message_templates?fields=name,status,language`, 200, undefined, { data: templatesOf(d).map(t => ({ name: t.name, status: t.status === 'Approved' ? 'APPROVED' : 'PENDING', language: t.language })) }, now)

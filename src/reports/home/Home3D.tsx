@@ -1,5 +1,5 @@
 /* Visible 3D on Home (10 Dec), in the same CSS-3D language as the sign-in page: no WebGL, no 3D library.
- * - HomeScene: the PROfix wordmark standing in 3D over a small isometric floor of stock boxes and rising bars, in the header.
+ * - HomeScene: the PROfixs wordmark standing in 3D over a small isometric floor of stock boxes and rising bars, in the header.
  *   It is a picture, not a chart: it shows no figures. It turns a little toward the pointer.
  * - useCardTilt: the headline cards lean toward the pointer, with a soft light where it is.
  * One pointer listener each, updates batched to one per frame, CSS variables only (no re-render).

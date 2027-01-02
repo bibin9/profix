@@ -23,10 +23,10 @@ export async function call(url: string, o: { method: 'GET' | 'POST'; headers?: R
   const u = checkAddress(url)
   try {
     const lookup = await pin(u)
-    if (!lookup) throw new NoAnswer('The provider\'s address leads to a private network, where PROfix does not send.')
+    if (!lookup) throw new NoAnswer('The provider\'s address leads to a private network, where PROfixs does not send.')
     return await new Promise<Reply>((done, fail) => {
       const req = (local(u) ? http : https).request(u, { method: o.method, lookup, agent: false, signal: AbortSignal.timeout(WAIT_MS),
-        headers: { Accept: 'application/json, application/xml;q=0.9', 'User-Agent': 'PROfix', ...o.headers, ...(o.body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(o.body)) }) } }, res => {
+        headers: { Accept: 'application/json, application/xml;q=0.9', 'User-Agent': 'PROfixs', ...o.headers, ...(o.body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(o.body)) }) } }, res => {
         const parts: Buffer[] = []
         let size = 0
         res.on('data', (b: Buffer) => { size += b.length; if (size > MAX_BYTES) { res.destroy(); fail(new NoAnswer('The provider\'s answer is too large.')) } else parts.push(b) })

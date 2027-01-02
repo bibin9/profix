@@ -6,7 +6,7 @@ import type { Db } from '../src/db.js'
 import { runActions } from '../src/process/actions.js'
 import { today } from '../src/stock.js'
 
-/* CRM stage 2a: what PROfix does by itself for leads, deals, quotations and customers, set in Workflow Studio (the flow "crm"),
+/* CRM stage 2a: what PROfixs does by itself for leads, deals, quotations and customers, set in Workflow Studio (the flow "crm"),
    and new leads given out by source, industry, city, branch and value. Aisha sells; Omar manages her team; Layla owns it all. */
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 let app: FastifyInstance, db: Db, owner: Db, teardown: () => Promise<void>, company = '', cust = ''
@@ -84,14 +84,14 @@ test('a deal left without a follow-up gets one for its salesperson; done and lef
   await owner.query(`UPDATE deal SET created=$2 WHERE id = ANY($1)`, [[d.id, small.id, busy.id, lost.id], day(-8)])
   await run(); await run()
   for (const x of [small, busy, lost]) assert.equal((await made(x.id)).length, 0)
-  let a = await acts('deal', d.id); assert.equal(a.length, 1); assert.equal(a[0]!.type, 'Visit'); assert.equal(a[0]!.ownerId, U.aisha); assert.equal(a[0]!.due, day(2)); assert.equal(a[0]!.branchId, 'BR-DXB'); assert.match(a[0]!.notes, /Planned by PROfix/)
+  let a = await acts('deal', d.id); assert.equal(a.length, 1); assert.equal(a[0]!.type, 'Visit'); assert.equal(a[0]!.ownerId, U.aisha); assert.equal(a[0]!.due, day(2)); assert.equal(a[0]!.branchId, 'BR-DXB'); assert.match(a[0]!.notes, /Planned by PROfixs/)
   assert.match((await made(d.id))[0]!.draft_note, /^ACT-.*Visit$/); assert.ok((await told('aisha')).some(m => m.event === 'crm.reminder' && m.doc_id === a[0]!.id && m.title === 'Visit: Visit them'))
   await ok(req('POST', `/activities/${a[0]!.id}/complete`, 'aisha', { outcome: 'Seen' })); await run(); assert.equal((await acts('deal', d.id)).length, 1, 'just visited')
   await owner.query('UPDATE crm_activity SET done_on=$2 WHERE id=$1', [a[0]!.id, day(-7)]); await run(); await run()
   a = await acts('deal', d.id); assert.equal(a.length, 2)
   // cancelled by the salesperson: not planned again for the same wait
   await ok(req('POST', `/activities/${a.find(x => x.status === 'Open')!.id}/cancel`, 'aisha', {})); await run(); assert.equal((await acts('deal', d.id)).length, 2)
-  // the audit says who: PROfix, not a person
+  // the audit says who: PROfixs, not a person
   assert.equal((await q(`SELECT user_id FROM audit_log WHERE entity='activity' AND entity_id=$1 AND action='schedule'`, [a[0]!.id]))[0]!.user_id, null)
 })
 

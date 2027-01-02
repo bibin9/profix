@@ -44,7 +44,7 @@ test('WhatsApp: a short summary with the rows and the total, to a number or to a
   assert.match(t, /^\*Sales by business type\*/)
   assert.match(t, /• Business type: Contractor · Net sales: AED 412,300.50/)
   assert.match(t, /\*Total \(2 rows\)\*: Net sales AED 622,300.50/)
-  assert.ok(t.endsWith('Sent from PROfix'))
+  assert.ok(t.endsWith('Sent from PROfixs'))
   assert.equal(whatsAppLink('hi there', '+971 50 555-0104'), 'https://wa.me/971505550104?text=hi%20there')
   assert.equal(whatsAppLink('x', '00971 50 1'), 'https://wa.me/971501?text=x')
   assert.ok(whatsAppLink('x').startsWith('https://wa.me/?text='))

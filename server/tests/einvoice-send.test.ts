@@ -5,7 +5,7 @@ import type { Db } from '../src/db.js'
 import { setup, login } from './helpers.js'
 
 /* Report step 3B (21 Dec, e-invoicing design PR 2): the connection layer, a status for every document, and Send, on the
-   test connection, which never leaves PROfix. Each test names a rule in the design: off by default, the key never shown
+   test connection, which never leaves PROfixs. Each test names a rule in the design: off by default, the key never shown
    or logged, Accepted only on the ASP's answer, one document per press, Send again only once a rejection is fixed, the
    switch that stops all sending, roles and branches, and the audit log. */
 let app: FastifyInstance, owner: Db, teardown: () => Promise<void>
@@ -64,7 +64,7 @@ test('the key is sealed: only its last four characters are ever returned, and th
   const t = await ok(req('POST', '/api/einvoicing/connection/test', FIN))
   assert.equal(t.ok, true)
   assert.equal(t.connection.testOk, true)
-  assert.match(t.connection.testNote, /Nothing leaves PROfix/)
+  assert.match(t.connection.testNote, /Nothing leaves PROfixs/)
 })
 
 test('roles: Sales, Warehouse and HR cannot change the connection or send; Sales cannot see the panel; the owner can', async () => {
@@ -206,7 +206,7 @@ test('the switch stops all sending at once; status checks still answer; removing
   await ok(req('PUT', '/api/einvoicing/connection/key', FIN, { key: KEY }))
 })
 
-test('TallyPrime sends for a company that chose it, so PROfix never sends there', async () => {
+test('TallyPrime sends for a company that chose it, so PROfixs never sends there', async () => {
   await ok(req('PUT', '/api/einvoicing/settings', FIN, { asp: 'tally', appointed: true, licenceNo: 'CN-1234567', legalName: 'Marwa Coast Trading LLC', address: 'Office 12, Al Quoz 3', city: 'Dubai', emirate: 'DXB', goLive: '2020-01-01', tallySalesLedger: 'Sales', tallyVatLedger: 'Output VAT @ 5%' }))
   const inv = await invoice()
   const c = await panel('invoice', inv.id)
@@ -242,7 +242,7 @@ test('a sent e-invoice cannot be deleted or amended (it is corrected with a cred
   const inv = await invoice()
   const e = /as an e-invoice/
   const has = (x: { problems: { text: string }[] }) => x.problems.some(q => e.test(q.text))
-  // a test send never left PROfix: the invoice can still be deleted as before
+  // a test send never left PROfixs: the invoice can still be deleted as before
   await owner.query(`INSERT INTO einv_doc (company_id, kind, doc_id, doc_no, einv_uuid, provider, test, status, xml_hash, xml) VALUES ('marwa','invoice',$1,$2,gen_random_uuid(),'test',true,'accepted','h','<x/>')`, [inv.id, inv.docNo])
   assert.equal(has(await ok(req('GET', `/api/posted-delete/sales_invoice/${inv.id}`, FIN))), false)
   // sent for real: delete and amend name the reason, and the delete is refused

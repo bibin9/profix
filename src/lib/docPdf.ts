@@ -23,7 +23,7 @@ export function imagesPdf(pages: PdfPage[], title = ''): Uint8Array {
   const kids = pages.map((_, i) => `${4 + i * 3} 0 R`).join(' ')
   obj(1, ['<< /Type /Catalog /Pages 2 0 R >>'])
   obj(2, [`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`])
-  obj(3, [`<< /Title ${pdfText(title)} /Producer (PROfix) >>`])
+  obj(3, [`<< /Title ${pdfText(title)} /Producer (PROfixs) >>`])
   pages.forEach((p, i) => {
     const n = 4 + i * 3
     const edge = p.full ? 0 : MARGIN, [pw, ph] = p.side ? [PAGE_H, PAGE_W] : [PAGE_W, PAGE_H]

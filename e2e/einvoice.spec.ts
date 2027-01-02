@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 test('UAE e-invoicing: send to the demo ASP, fix a rejection, receive a supplier e-invoice', async ({ page }, info) => {
   await page.goto('/#/finance/einvoicing')
   await expect(page.getByRole('heading', { name: 'E-Invoicing (UAE)' })).toBeVisible()
-  await expect(page.getByTestId('einv-conn')).toContainText('PROfix Demo ASP')
+  await expect(page.getByTestId('einv-conn')).toContainText('PROfixs Demo ASP')
   await expect(page.getByTestId('einv-kpi-waiting')).toContainText('2')
   await shot(page, `180-einvoicing-${info.project.name}`)
 
@@ -63,8 +63,8 @@ test('a new company connects to the demo ASP from the Connection tab', async ({ 
   await page.getByTestId('einv-key').fill('sbx_test_1234')
   await page.getByTestId('einv-licence').fill('784512')
   await page.getByTestId('einv-connect').click()
-  await expect(page.getByRole('alert')).toContainText('PROfix server')
+  await expect(page.getByRole('alert')).toContainText('PROfixs server')
   await page.getByTestId('einv-asp-demo').click()
   await page.getByTestId('einv-connect').click()
-  await expect(page.getByTestId('einv-conn')).toContainText('PROfix Demo ASP')
+  await expect(page.getByTestId('einv-conn')).toContainText('PROfixs Demo ASP')
 })

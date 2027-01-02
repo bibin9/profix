@@ -1,7 +1,7 @@
 import { tagline } from '../lib/brand'
 import { getLang } from '../lib/i18n'
 
-/** PROfix mark (the user's logo, 9 Dec): the "ix" of the wordmark on a navy square, the i's dot and the x's rising stroke in
+/** PROfixs mark (the user's logo, 9 Dec): the "ix" of the wordmark on a navy square, the i's dot and the x's rising stroke in
  *  cyan. Used where the full wordmark does not fit (narrow top bar, phone bar, small cards) and as the favicon. */
 export function LogoMark({ size = 30 }: { size?: number }) {
   return (
@@ -16,17 +16,18 @@ export function LogoMark({ size = 30 }: { size?: number }) {
 }
 
 /**
- * The PROfix wordmark (the user's logo, 9 Dec): "PROfi" in the text colour, the i's dot and the rising stroke of the x in
+ * The PROfixs wordmark (the user's logo, 9 Dec; the "s" since 2 Jan): the letters in the text colour, the i's dot and the rising stroke of the x in
  * the accent. Text takes currentColor; the accent is --wm-accent (teal on light surfaces, cyan on dark ones).
  */
 export function Wordmark({ height = 26, className }: { height?: number; className?: string }) {
   return (
-    <svg className={['wordmark', className].filter(Boolean).join(' ')} height={height} viewBox="0 0 274 84" role="img" aria-label="PROfix">
+    <svg className={['wordmark', className].filter(Boolean).join(' ')} height={height} viewBox="0 0 319 84" role="img" aria-label="PROfixs">
       <text x="0" y="74" fontSize="92" fontWeight="800" textLength="190" lengthAdjust="spacingAndGlyphs" fill="currentColor" style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", letterSpacing: '-1px' }}>PROf</text>
       <rect x="196" y="28" width="19" height="46" rx="1.5" fill="currentColor" />
       <circle cx="206" cy="13" r="11.5" fill="var(--wm-accent, #2f8383)" />
       <polygon points="222,28 241,28 273,74 254,74" fill="currentColor" />
       <polygon points="222,74 241,74 273,28 254,28" fill="var(--wm-accent, #2f8383)" />
+      <path d="M299 75.2Q291.3 75.2 285.7 71.6Q280 68 278 61.9L287.3 57.5Q289.1 61.2 292.2 63.3Q295.2 65.4 299 65.4Q301.7 65.4 303.1 64.3Q304.6 63.2 304.6 61.3Q304.6 60.3 304.1 59.5Q303.6 58.8 302.5 58.2Q301.5 57.6 300 57.2L292.1 55Q286.4 53.4 283.3 49.8Q280.3 46.2 280.3 41.2Q280.3 36.9 282.5 33.7Q284.7 30.5 288.7 28.6Q292.7 26.8 297.9 26.8Q304.7 26.8 309.8 30Q314.9 33.2 317.1 38.9L307.6 43.4Q306.6 40.5 303.9 38.7Q301.3 37 297.9 37Q295.4 37 294 38Q292.6 39 292.6 40.8Q292.6 41.7 293.1 42.5Q293.6 43.3 294.8 43.9Q295.9 44.5 297.6 45L305 47.2Q310.8 48.9 313.8 52.3Q316.9 55.8 316.9 60.8Q316.9 65.1 314.6 68.3Q312.4 71.5 308.4 73.4Q304.4 75.2 299 75.2Z" fill="currentColor" />
     </svg>
   )
 }

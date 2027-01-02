@@ -98,7 +98,7 @@ async function build(tx: Tx, companyId: string, t: TplRow, shown: Def, w: World,
     }
     return out
   }
-  // the sales manager is only for what PROfix does by itself in the CRM
+  // the sales manager is only for what PROfixs does by itself in the CRM
   const people = <P extends AutoPosition = Position>(list: z.infer<typeof WhoZ>[], maker: boolean, where: string, POS: readonly { id: P; label: string }[] = POSITIONS as unknown as readonly { id: P; label: string }[]) => {
     const out = { maker: false, roles: [] as string[], users: [] as string[], groups: [] as string[], positions: [] as P[] }
     for (const x of list) {
@@ -208,7 +208,7 @@ const TOOL = (t: TplRow): Anthropic.Beta.BetaTool => {
 }
 
 const SYSTEM = [
-  'You prepare workflow settings in PROfix, an ERP used by trading companies in the UAE. An administrator says in plain words how a process should run, and you fill in the settings for them with the propose tool. They look at it, change it if they like, and publish it themselves.',
+  'You prepare workflow settings in PROfixs, an ERP used by trading companies in the UAE. An administrator says in plain words how a process should run, and you fill in the settings for them with the propose tool. They look at it, change it if they like, and publish it themselves.',
   'Prepare exactly what was asked, and nothing more. Do not add reminders, escalations, extra approvers or extra rules that were not asked for.',
   'Use names exactly as in the lists. When the user names someone loosely ("the finance manager", "accounts"), use the one entry that clearly fits, and say in `understood` which one you used. When nothing fits, or two fit equally well, ask.',
   '"Above", "over" and "more than" are gt; "from" and "at least" are gte. Amounts are in AED and include VAT unless a field says otherwise.',
@@ -279,6 +279,6 @@ export async function suggest(opts: { withTx: <T>(fn: (tx: Tx) => Promise<T>) =>
     } else last = read.error.issues.slice(0, 8).map(x => `${x.path.join('.')}: ${x.message}`)
     messages.push({ role: 'assistant', content: res.content }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, is_error: true, content: `Nothing was shown to the user yet. Put these right and call propose again, or ask the user in \`question\`:\n- ${last.join('\n- ')}` }] })
   }
-  // the person reads only what they can act on: a name PROfix does not know, not the notes meant for the AI
+  // the person reads only what they can act on: a name PROfixs does not know, not the notes meant for the AI
   return none('failed', '', [...new Set(last.filter(x => /^(There is no|Two) /.test(x)).map(x => x.split(/(?<=\.) /)[0]!))])
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 
 /* The browser tab showed the old logo (a white "P" with a check on a green square) on UAT, 13 Dec.
-   Every icon the page offers must be the current PROfix mark: the "ix" on a navy square. */
+   Every icon the page offers must be the current PROfixs mark: the "ix" on a navy square. */
 const OLD = ['#5eb8ad', 'M10.5 24.5V7.8']
 const NEW = ['#111b32', '#6fd8d8']
 const html = readFileSync('index.html', 'utf8')
@@ -36,6 +36,6 @@ test('the PNG and ICO files are real images of the navy mark, at the sizes brows
   const ico = readFileSync('public/favicon.ico')
   assert.equal(ico.readUInt16LE(2), 1, 'ICO type'); assert.equal(ico.readUInt16LE(4), 3, '16, 32 and 48 px')
   const m = JSON.parse(readFileSync('public/site.webmanifest', 'utf8'))
-  assert.equal(m.short_name, 'PROfix')
+  assert.equal(m.short_name, 'PROfixs')
   for (const i of m.icons) assert.ok(existsSync('public/' + i.src.slice(2).split('?')[0]), i.src)
 })

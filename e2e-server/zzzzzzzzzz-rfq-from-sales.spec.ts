@@ -87,7 +87,7 @@ test('owner: an order Sharjah cannot cover asks suppliers for quotes from the or
   await panel.getByRole('row').filter({ hasText: A }).locator('input[type=number]').first().fill('4')
   await expect(panel.getByTestId('rfq-new-supplier')).toHaveCount(1)
   await shot(page, 'rfq-so-02c-no-new-supplier')
-  // PROfix concept (20 Dec): Save makes a draft request; nothing goes to the suppliers until it is submitted
+  // PROfixs concept (20 Dec): Save makes a draft request; nothing goes to the suppliers until it is submitted
   await expect(panel.getByTestId('rfq-save')).toHaveText('Save')
   await panel.getByTestId('rfq-save').click()
   await okToast(page, /RFQ-.* saved as a draft for 3 suppliers/)
@@ -145,7 +145,7 @@ test('a cancelled request brings the button back; an order the warehouse covers 
   const sups2 = page.locator('.drawer').last().getByTestId('rfq-sups').locator('input[type=checkbox]')
   await sups2.nth(0).check(); await sups2.nth(1).check()
   await page.locator('.drawer').last().getByTestId('rfq-save').click()
-  await okToast(page, /RFQ-.* saved as a draft/) // PROfix concept: Save makes a draft
+  await okToast(page, /RFQ-.* saved as a draft/) // PROfixs concept: Save makes a draft
   await expect(page.getByTestId('so-rfq')).toHaveCount(0)
   const r = ((await apiGet<Row>(page, `/rfqs?soId=${so2.id}`)).rows as Row[])[0]
   await post(page, `/rfqs/${r.id}/cancel`, {})
@@ -209,7 +209,7 @@ test('Low Stock: "Get quotes" fills a request with the low items of that warehou
   const lowSups = panel.getByTestId('rfq-sups').locator('input[type=checkbox]')
   await lowSups.nth(0).check(); await lowSups.nth(1).check()
   await panel.getByTestId('rfq-save').click()
-  await okToast(page, /RFQ-.* saved as a draft/) // PROfix concept: Save makes a draft
+  await okToast(page, /RFQ-.* saved as a draft/) // PROfixs concept: Save makes a draft
   await expect(page.getByRole('heading', { name: 'Low Stock', level: 1 })).toBeVisible()
   await expect(page.getByTestId(`low-rfq-asked-${C}-WH-SHJ`)).toContainText('RFQ-')
   await expect(page.getByTestId(`low-rfq-${C}-WH-SHJ`)).toHaveCount(0)

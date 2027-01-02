@@ -33,7 +33,7 @@ const isPL = (t: string) => t === 'Income' || t === 'Expense'
 export async function checkNatureChange(tx: Tx, companyId: string, a: MovedAccount, type: string) {
   if (a.type === type) return
   if (a.bank && type !== 'Asset') throw conflict(`${a.name} is a bank or cash account, so it stays under an asset group.`)
-  if (a.system && !(a.purpose ? PL_PURPOSES.has(a.purpose) : a.code >= '4000') && isPL(type)) throw conflict(`${a.name} holds a balance PROfix keeps from your documents, so it stays under an asset, liability or equity group.`)
+  if (a.system && !(a.purpose ? PL_PURPOSES.has(a.purpose) : a.code >= '4000') && isPL(type)) throw conflict(`${a.name} holds a balance PROfixs keeps from your documents, so it stays under an asset, liability or equity group.`)
   const used = await itemsOnAccount(tx, companyId, a.code)
   if (used) throw conflict(`${a.code} ${a.name} is the ledger of ${used}. Choose another account on the item first.`)
   if (a.itemUse.length) throw conflict(`${a.name} holds entries of items, so it stays under groups of its own nature.`)

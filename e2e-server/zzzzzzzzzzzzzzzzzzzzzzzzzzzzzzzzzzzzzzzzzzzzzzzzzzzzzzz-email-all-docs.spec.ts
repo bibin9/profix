@@ -3,7 +3,7 @@ import { forgetBranches } from './branch-memory'
 import { startSmtpSink } from '../server/tests/smtp-sink'
 
 /* BR-108 (20 Dec, client: "wherever WhatsApp is, there should be an email option too", with the PDF attached, from a PC
-   too): Email on the sales order, delivery note, credit note and purchase order, sent from PROfix through the company's
+   too): Email on the sales order, delivery note, credit note and purchase order, sent from PROfixs through the company's
    mail account with the PDF attached and copies (Cc) when wanted; the popup lists who it was emailed to before. Each
    role sends what it sees; others are refused. A stand-in mail server receives the mail. The mail account is switched
    off again at the end. Screenshots to SHOTS_DIR. */

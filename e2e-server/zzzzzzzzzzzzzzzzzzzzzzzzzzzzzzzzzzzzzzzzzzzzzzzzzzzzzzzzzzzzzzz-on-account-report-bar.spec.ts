@@ -162,7 +162,7 @@ test('the sales register on its page: one row a document, "+2 more", no empty co
   await expect(page.getByTestId('reg-table')).toBeVisible({ timeout: 20_000 })
   await page.getByTestId('share-print').click()
   const html = await printed(page)
-  expect(html).toContain(so.docNo); expect(html).toContain('landscape'); expect(html).not.toMatch(/<th[^>]*>Warehouse/); expect(html).toContain('Prepared in PROfix')
+  expect(html).toContain(so.docNo); expect(html).toContain('landscape'); expect(html).not.toMatch(/<th[^>]*>Warehouse/); expect(html).toContain('Prepared in PROfixs')
   // ticked documents only, on the same page
   await page.getByTestId('reg-table').locator('tbody tr', { hasText: so.docNo }).first().locator('input[type=checkbox]').check()
   await page.getByTestId('reg-sel-print').click()

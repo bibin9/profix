@@ -1,4 +1,4 @@
-/* Email from PROfix (21 Dec, stationery checklist 8.8): the company's mail account and sending a document with its PDF.
+/* Email from PROfixs (21 Dec, stationery checklist 8.8): the company's mail account and sending a document with its PDF.
    The password is write-only: the server says only whether one is saved. */
 import { api } from './server'
 

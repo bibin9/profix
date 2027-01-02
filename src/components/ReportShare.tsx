@@ -177,5 +177,5 @@ export function PageWhatsApp({ testid = 'page-wa' }: { testid?: string }) {
 /** The company's heading and logo on a printed screen (reports, count sheet, VAT return, trade papers…), where the screen prints none of its own. */
 export function ReportPrintHead() {
   const { idx } = useApp()
-  return <div className="share-print-head"><PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand><div>Printed {fmtDate(today())}</div></div>
+  return <div className="share-print-head"><PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfixs</PrintBrand><div>Printed {fmtDate(today())}</div></div>
 }

@@ -328,7 +328,7 @@ html[dir='rtl'] .hd-head { background: radial-gradient(120% 140% at 0% 0%, rgba(
 .mobile-layout .hd-panel { top: 0; }
 
 /* ---------- visible 3D (10 Dec): CSS 3D only, the same language as the sign-in page ---------- */
-/* the header picture: PROfix standing in 3D over a small floor of stock and rising bars; it turns toward the pointer */
+/* the header picture: PROfixs standing in 3D over a small floor of stock and rising bars; it turns toward the pointer */
 .hd-head { --tx: 0; --ty: 0; }
 .hd-has-scene::after { display: none; }
 .hd-scene { position: absolute; z-index: 0; inset-inline-end: 8px; top: 16px; width: 320px; height: 300px; perspective: 1100px; pointer-events: none; transform: scale(.62); transform-origin: 100% 0; }

@@ -7,7 +7,7 @@ import { setup, login } from './helpers.js'
 import type { Db } from '../src/db.js'
 
 /* Workflow Studio, Phase 4: changes prepared from plain words. The AI service is a stand-in on this machine, so no real tokens are
-   used: each test says what Claude would propose, and checks what PROfix makes of it, refuses, and never does. */
+   used: each test says what Claude would propose, and checks what PROfixs makes of it, refuses, and never does. */
 let app: FastifyInstance, owner: Db, teardown: () => Promise<void>, mock: http.Server
 let OWN = '', FIN = '', SAL = ''
 const seen: any[] = []

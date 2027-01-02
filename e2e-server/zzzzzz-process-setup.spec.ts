@@ -102,7 +102,7 @@ test('standard flow: a sales order is confirmed straight away, with no approval 
   await addItem(page, 'LED-18')
   await page.getByTestId('qty-LED-18').fill('200')
   await page.getByTestId('so-save').click()
-  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('so-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\S+ confirmed/)
   await expect(page.locator('.drawer').last()).toContainText('Confirmed')
   await expect(page.getByTestId('proc-box')).toHaveCount(0)
@@ -172,7 +172,7 @@ test('approval, rework and approve: Sales saves an order above the limit and it 
   await addItem(page, 'LED-18')
   await page.getByTestId('qty-LED-18').fill('150') // 150 × 49 = 7,350 + VAT = 7,717.50
   await page.getByTestId('so-save').click()
-  // PROfix concept (20 Dec): Save makes a draft; the approval rule offers one step, Send for approval (no second Submit beside it)
+  // PROfixs concept (20 Dec): Save makes a draft; the approval rule offers one step, Send for approval (no second Submit beside it)
   await expect(toast(page)).toContainText(/Sales order SO-\S+ saved as a draft/)
   await expect(page.getByTestId('so-submit')).toHaveCount(0)
   await page.getByTestId('proc-submit').click()
@@ -422,7 +422,7 @@ test('steps and rules: quotation made mandatory with a skip for services, part d
   await shot(page, 'ps-31b-sales-mandatory-field-popup')
   await page.getByTestId('proc-fields-save').click()
   await expect(toast(page)).toContainText(/Sales order SO-\S+ saved as a draft/)
-  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('so-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\S+ confirmed/)
   await closeAll(page)
   const svc = await page.request.post('/api/sales-orders', { data: { customerId: CUST, wh: 'WH-DXB-MAIN', lines: [{ sku: `SRV-PS${tag}`, qty: 2 }] } })

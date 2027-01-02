@@ -86,8 +86,8 @@ test('owner: every customer document opens full screen with the customer in full
     const text = html.bytes.toString('utf8')
     for (const x of [C.contact, C.phone, C.email, trn, 'data:font/woff2;base64']) expect(text, `${name}.html: ${x}`).toContain(x)
     expect(text).not.toMatch(/<script|https?:\/\/(?!www\.w3\.org)/)
-    // PROfix is named only in the closing line
-    expect(text.indexOf('PROfix')).toBeGreaterThan(text.indexOf('<div class="pp-thanks foot"'))
+    // PROfixs is named only in the closing line
+    expect(text.indexOf('PROfixs')).toBeGreaterThan(text.indexOf('<div class="pp-thanks foot"'))
     await page.getByTestId('doc-print').click()
     await expect(page.locator('iframe[data-testid=print-frame]')).not.toHaveCount(0)
     await page.keyboard.press('Escape')

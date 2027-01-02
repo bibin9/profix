@@ -324,7 +324,7 @@ export interface AskAnswer {
 
 const MAX_STEPS = 6
 const system = (p: Principal, on: string, roleName: string, branches: string) => [
-  'You answer questions about one company\'s books inside its ERP, PROfix. The user is a member of staff.',
+  'You answer questions about one company\'s books inside its ERP, PROfixs. The user is a member of staff.',
   `Today is ${on} (Asia/Dubai). Amounts are in AED. The user's role is ${roleName}; they work in ${branches}.`,
   'Use only the tools to get figures. Never invent, estimate or round figures beyond what a tool returned. Pick sensible dates: "last month" is the previous calendar month, "this year" starts on 1 January.',
   'If a tool says the role is not allowed, tell the user plainly that their role cannot see that, and do not try to work it out another way.',

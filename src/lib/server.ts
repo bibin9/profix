@@ -1,4 +1,4 @@
-/* Server mode. When the page is served next to the PROfix server (its /api answers), the screens read and write the
+/* Server mode. When the page is served next to the PROfixs server (its /api answers), the screens read and write the
    company's PostgreSQL database through the API instead of keeping the books in this browser. The GitHub Pages demo
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
@@ -50,7 +50,7 @@ export const productWording = (s: string) => !SERVER ? s : s
   .replace(/ Accounting entries and VAT are illustrative demo scope\./g, '')
   .replace(/ \(demo scope\)/g, '').replace(/ \(illustrative\)/g, '')
   .replace(/, and see the illustrative finance posting\./g, ', and see the finance posting.')
-  .replace(/^Demo scope: /, 'Note: ').replace(/the prototype /g, 'PROfix ')
+  .replace(/^Demo scope: /, 'Note: ').replace(/the prototype /g, 'PROfixs ')
 /** The VAT label on documents: the demo says it is a demo rate; the server build posts real VAT. */
 export const VAT_LABEL = SERVER ? 'VAT 5%' : 'VAT 5% (demo)'
 
@@ -155,7 +155,7 @@ export function friendlyIssue(i: ZIssue): string {
   return `Check the ${label}${where}.`
 }
 
-/** True when the PROfix server answers next to this page. */
+/** True when the PROfixs server answers next to this page. */
 export async function detectServer(): Promise<boolean> {
   try {
     const r = await fetch('/api/health', { credentials: 'same-origin' })
@@ -1297,7 +1297,7 @@ function mapTransfer(t: STransfer): Transfer {
     receipts: lines.some(l => l.received > 0) ? [{ id: `${t.id}-r`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.filter(l => l.received > 0).map(l => ({ sku: l.sku, qty: l.received })) } as Transfer['receipts'][number]] : [] }
 }
 /** A transfer between warehouses: saved as a draft, and dispatched straight away when asked. */
-/** 22 Dec (PROfix save concept): Save keeps the transfer as a draft; Submit on it dispatches it, or sends it for approval. */
+/** 22 Dec (PROfixs save concept): Save keeps the transfer as a draft; Submit on it dispatches it, or sends it for approval. */
 export const transferOnServer = (t: { fromWh: string; toWh: string; note: string; lines: QtyLine[] }) =>
   withFields(x => api<STransfer & { autoSubmit?: AutoSubmit }>('POST', '/transfers', { fromWh: t.fromWh, toWh: t.toWh, notes: t.note, lines: t.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), ...descBody(l) })), ...x, draft: true }))
 /** Change a transfer (or a stock request) that is still a draft: it stays a draft until it is submitted. */
@@ -1522,7 +1522,7 @@ export async function amendSOOnServer(id: string, edited: { lines: SaleLine[]; d
   if (cur.status === 'draft') {
     const r = await withFields(x => api<{ id: string; docNo: string; approval?: ApprovalView }>('PUT', `/sales-orders/${id}`, { customerId: cur.customerId, wh: cur.wh, date: String(cur.date).slice(0, 10), customerRef: edited.customerRef !== undefined ? edited.customerRef.trim() : cur.customerRef ?? '', notes: cur.notes ?? '', ...saleBody(edited.lines, edited.docDisc, edited.roundOff), ...changedFx(edited.fx), ...ccBody(edited.costCentre), version: cur.version, ...('salesmanId' in edited ? { salesmanId: edited.salesmanId || null } : {}), ...x }))
     if (r.approval) return { id: r.id, docNo: r.docNo, shortages: [] as string[], approvalNeeded: r.approval.message as string | undefined }
-    // PROfix concept (20 Dec): a draft changed stays a draft; Submit on the order moves it on
+    // PROfixs concept (20 Dec): a draft changed stays a draft; Submit on the order moves it on
     return { id: r.id, docNo: r.docNo, shortages: [] as string[], approvalNeeded: undefined as string | undefined, stillDraft: true }
   }
   return api<{ id: string; docNo: string; shortages: string[]; approvalNeeded?: string }>('POST', `/sales-orders/${id}/amend`, { ...saleBody(edited.lines, edited.docDisc, edited.roundOff), ...ccBody(edited.costCentre), version: cur.version, ...(edited.riskReason ? { riskReason: edited.riskReason } : {}), ...(edited.customerRef !== undefined ? { customerRef: edited.customerRef.trim() } : {}) })
@@ -1562,7 +1562,7 @@ export async function directInvoiceOnServer(p: { customerId: string; wh: string;
   return api<{ id: string; docNo: string; actions: string[]; delivery?: { id: string; docNo: string } }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc, p.roundOff), deliver: true, ...saleFx(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), salesmanId: p.salesmanId || null, ...saleTerms(p), ...(p.costCentre ? { costCentre: p.costCentre } : {}), ...advancesBody(p.advances) })
 }
 /** Finance or the Owner releases an order on credit hold; the reason goes in the audit trail. */
-/** PROfix concept (20 Dec): Submit on a draft order. Through the approval flow when one applies; over the credit limit the
+/** PROfixs concept (20 Dec): Submit on a draft order. Through the approval flow when one applies; over the credit limit the
  *  order stays on credit hold for Finance or the Owner to release; a customer rated D needs a reason (riskReason). */
 export async function submitSOOnServer(id: string, riskReason?: string) {
   try {
@@ -1773,7 +1773,7 @@ export const revalueOnServer = (date: string) => api<{ journal: string | null; r
 export interface POLineIn { sku: string; qty: number; cost: number; disc?: number; uom?: string; mix?: boolean; tax?: string; desc?: string; cc?: string }
 const poLineBody = (l: POLineIn) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.cost), ...(l.disc && l.disc > 0 ? { discountPct: String(l.disc) } : {}), ...unitBody(l), ...(l.tax ? { taxCode: l.tax } : {}), ...lineCc(l) })
 const poDiscBody = (docDisc?: number, roundOff?: number) => adjBody({ docDisc, roundOff })
-/** 22 Dec (PROfix save concept): Save keeps the order as a draft, and Submit on the order issues it; where Process Setup switches
+/** 22 Dec (PROfixs save concept): Save keeps the order as a draft, and Submit on the order issues it; where Process Setup switches
  *  the draft off, the server submits it as soon as it is saved (autoSubmit says how that went). */
 export async function purchaseOrderOnServer(p: { supplierId: string; wh: string; date: string; expected: string; lines: POLineIn[]; fx?: DFx; docDiscount?: number; roundOff?: number; costCentre?: string }) {
   const forTests = autoSubmitForTests()
@@ -2316,7 +2316,7 @@ export const revokePortalOnServer = (id: string) => api<{ ok: boolean }>('POST',
 /* ---------------- appraisals (full test 9 Dec) ---------------- */
 export interface SApprCycle { id: string; no: string; name: string; from: string; to: string; status: 'Open' | 'Closed' }
 export interface SAppraisal { id: string; cycleId: string; empId: string; empName: string; designation: string; reviewer: string; goals: { title: string; weight: number; self?: number; manager?: number }[]
-  status: 'Goals set' | 'Manager review' | 'Completed'; selfNote: string | null; managerNote: string | null; score: string | null; rating: string | null; increment: string | null; appliedOn: string | null; basic: string; /** they sign in to PROfix, so they can score themselves in My Tasks */ hasLogin?: boolean }
+  status: 'Goals set' | 'Manager review' | 'Completed'; selfNote: string | null; managerNote: string | null; score: string | null; rating: string | null; increment: string | null; appliedOn: string | null; basic: string; /** they sign in to PROfixs, so they can score themselves in My Tasks */ hasLogin?: boolean }
 export const appraisalsOnServer = () => api<{ cycles: SApprCycle[]; appraisals: SAppraisal[]; canEdit: boolean }>('GET', '/appraisals')
 export interface SMyReview { id: string; cycle: string; to: string | null; open: boolean; reviewer: string; goals: SAppraisal['goals']; status: SAppraisal['status']; selfNote: string | null; managerNote?: string | null; score?: string | null; rating?: string | null }
 /** The signed-in person's own reviews: their role needs no access to HR. */
@@ -2454,7 +2454,7 @@ export const eInvSettingsOnServer = (b: SEInvSettings) => api<SEInvSettings>('PU
 export const customerPeppolOnServer = (id: string, value: 'yes' | 'no' | null) => api<{ ok: true }>('PUT', `/customers/${id}/peppol`, { value })
 export const eInvDocOnServer = (kind: 'invoice' | 'credit-note', id: string) => api<{ send?: SEInvSend; connection?: { sending: boolean; test: boolean; provider: 'test' | 'http'; providerName: string; blocked: string }; configured: boolean; goLive: string | null; beforeGoLive: boolean; connected: boolean; asp: string | null; tally?: boolean; ready: boolean; issues: SEIssue[]; endpoint: string; pdfCopy: boolean; transactionType: string }>('GET', `/einvoicing/${kind}/${id}`)
 /* report step 3B (21 Dec): the connection layer, each document's e-invoice status, Send, Send again and Check status. The test
-   connection never leaves PROfix, and every status it gives is marked as a test; 25 Dec: a provider's own web API beside it. */
+   connection never leaves PROfixs, and every status it gives is marked as a test; 25 Dec: a provider's own web API beside it. */
 /** 25 Dec: how to reach a provider's own web API; never a key or a password */
 export interface SEInvConfig { baseUrl: string; auth: 'bearer' | 'header' | 'basic' | 'oauth'; headerName: string; tokenUrl: string; checkPath: string; submitPath: string; submitAs: 'json-base64' | 'json' | 'xml'; xmlField: string
   statusPath: string; refField: string; statusField: string; reasonField: string; acceptedWords: string; rejectedWords: string; newIdAfterRejection: boolean
@@ -2662,7 +2662,7 @@ async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promis
   return { postingDraft: r.draft!, ...(r.waiting ? { waiting: r.waiting } : {}), ...(c.closeForm ? { closeForm: true } : {}), ...(c.over ? { over: true } : {}) }
 }
 /**
- * PROfix save concept on a posting screen: the screen's own posting call runs inside, and its request is kept as a draft
+ * PROfixs save concept on a posting screen: the screen's own posting call runs inside, and its request is kept as a draft
  * instead of being sent (the first change it sends is the one kept). Answers the draft (isDraftSaved), or, where Process
  * Setup switched the draft off, the posted document as before.
  */

@@ -221,7 +221,7 @@ test('sales: a quotation line carries a tax code, kept and shown on the quotatio
   await page.getByTestId('tax-LED-12').selectOption('ZR')
   await shot(page, '18-sales-quote-new-tax-code')
   await page.getByTestId('qn-save').click()
-  await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('quote-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Quotation QT-\S+ submitted/)
   await expect(page.getByTestId('quote-tax-LED-12')).toHaveText('VAT 0%')
   await shot(page, '19-sales-quote-tax-code-shown')

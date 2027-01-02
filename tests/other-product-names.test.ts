@@ -1,4 +1,4 @@
-/* The Owner's request, 26 Dec: no screen names another ERP ("Cost centres follow ERPNext's idea…"). Systems PROfix really
+/* The Owner's request, 26 Dec: no screen names another ERP ("Cost centres follow ERPNext's idea…"). Systems PROfixs really
  * connects to or imports from (Tally, WooCommerce, Zoho Mail) are still named where the connection is set up. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,7 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 const root = new URL('../src/', import.meta.url)
 const OTHERS = /ERP ?Next|Frappe|Odoo|Vertics|HubSpot|Salesforce|QuickBooks|NetSuite|Business Central|Zoho(?! Mail)|(?:\bas in|\blike|\bsimilar to) Tally|كما في Tally/
 
-test('no text on a screen compares PROfix with another product', () => {
+test('no text on a screen compares PROfixs with another product', () => {
   const files = (readdirSync(root, { recursive: true }) as string[]).filter(f => /\.tsx?$/.test(f))
   assert.ok(files.length > 100, 'the files were not found')
   const found: string[] = []

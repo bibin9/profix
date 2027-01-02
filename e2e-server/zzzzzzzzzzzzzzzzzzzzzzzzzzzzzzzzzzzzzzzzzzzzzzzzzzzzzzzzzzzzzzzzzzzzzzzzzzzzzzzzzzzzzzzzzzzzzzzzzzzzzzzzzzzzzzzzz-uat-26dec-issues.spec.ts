@@ -204,7 +204,7 @@ test('VAT return documents: refused to people who may not see the return', async
 // ---------- Arabic ----------
 /** Words of three letters or more left in English inside the page, but for names, codes and the values people typed. */
 const englishLeft = (page: Page, sel: string) => page.locator(sel).evaluate(root => {
-  const out = new Set<string>(), ok = /AED|TRN|VAT|PDF|CSV|XML|API|Peppol|PINT|Tally|Excel|SWIFT|ISO|camt|PROfix|EmaraTax|WhatsApp|INV-|LED|CBL|FTA|TDL|Import|Transactions|MT9/
+  const out = new Set<string>(), ok = /AED|TRN|VAT|PDF|CSV|XML|API|Peppol|PINT|Tally|Excel|SWIFT|ISO|camt|PROfixs|EmaraTax|WhatsApp|INV-|LED|CBL|FTA|TDL|Import|Transactions|MT9/
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   for (let n = w.nextNode(); n; n = w.nextNode()) {
     const p = n.parentElement!; if (p.closest('option, code, tbody, script, style, .bank-card, input, textarea') || !p.getClientRects().length) continue

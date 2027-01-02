@@ -1383,7 +1383,7 @@ export async function salesRoutes(app: FastifyInstance) {
     })
   })
 
-  /** BRD 20 Dec (BR-107): the quotation went to the customer: sent from PROfix by email or WhatsApp, or marked as sent by
+  /** BRD 20 Dec (BR-107): the quotation went to the customer: sent from PROfixs by email or WhatsApp, or marked as sent by
    *  hand (delivered, phoned, other). It is Sent from then on; sending again keeps it Sent and adds to its history. */
   app.post('/quotations/:id/sent', async req => {
     const p = me(req)
@@ -1795,7 +1795,7 @@ export async function salesRoutes(app: FastifyInstance) {
         return confirmOrder(tx, p, id, body, req.ip)
       })
     } catch (e) {
-      // PROfix concept (20 Dec): Submit refused for the credit limit keeps the draft, marked as on credit hold for Finance or the Owner
+      // PROfixs concept (20 Dec): Submit refused for the credit limit keeps the draft, marked as on credit hold for Finance or the Owner
       if (e instanceof HttpError && (e.code === 'credit_limit' || e.code === 'on_stop'))
         await withCompany(db, p.companyId, tx => tx.query(`UPDATE sales_order SET credit_held=true WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id]))
       throw e

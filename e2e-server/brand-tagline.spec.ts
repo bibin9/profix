@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 
-/* The tagline "Your business, professionally fixed." small under the PROfix logo (23 Dec): every role, both languages, every width, every print. */
+/* The tagline "Your business, professionally fixed." small under the PROfixs logo (23 Dec): every role, both languages, every width, every print. */
 const PW = 'Profix-e2e-2026', EN = 'Your business, professionally fixed.', AR = 'أعمالك، مُنجزة باحتراف.'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string, h?: number) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, ...(h ? { clip: { x: 0, y: 0, width: page.viewportSize()!.width, height: h } } : {}) }) }

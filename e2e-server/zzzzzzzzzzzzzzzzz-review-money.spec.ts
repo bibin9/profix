@@ -34,7 +34,7 @@ test('item 1: stock sent Dubai to Sharjah and received in two parts; the value c
   await page.getByTestId('transfer-to').selectOption('WH-SHJ')
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('3')
-  await page.getByTestId('transfer-save-draft').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('transfer-save-draft').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await page.getByTestId('transfer-dispatch').click()
   await expect(page.locator('.toast').last()).toContainText(/TRF-\S+ dispatched/)
   const view = page.locator('.drawer').last()

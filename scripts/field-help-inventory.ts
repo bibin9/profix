@@ -23,7 +23,7 @@ const SCREENS: Record<string, string> = {
   'drawers/Profile': 'User profile and documents', 'drawers/Projects': 'Projects, tasks, timesheets, service calls (demo)', 'drawers/Quotes': 'Enquiry and quotation',
   'drawers/Selling': 'Sales return', 'drawers/ServerProjects': 'Projects, tasks, timesheets, service calls', 'drawers/StockDocs': 'Stock entries, count, landed cost',
   'drawers/common': 'Line grid and journal lines on documents', 'lib/country': 'Company tax number (by country)', 'lib/process': 'Fields an approval rule asks for',
-  'pages/AiTools': 'PROfix Assist: read a document', 'pages/Api': 'Settings › API & Webhooks', 'pages/BackOrders': 'Sales › Back orders', 'pages/Books': 'Finance › Recurring, bank rules, amounts',
+  'pages/AiTools': 'PROfixs Assist: read a document', 'pages/Api': 'Settings › API & Webhooks', 'pages/BackOrders': 'Sales › Back orders', 'pages/Books': 'Finance › Recurring, bank rules, amounts',
   'pages/Control': 'Finance › Period close', 'pages/Crm': 'CRM › Campaigns, contacts', 'pages/CrmPlus': 'CRM › Sales forecast targets', 'pages/Customize': 'Settings › Custom fields and rules',
   'pages/EInvoicing': 'Settings › E-invoicing (demo)', 'pages/Estimates': 'Projects › Estimates & BOQ', 'pages/Fx': 'Finance › Currencies & rates, revaluation',
   'pages/Group': 'Finance › Group companies', 'pages/ItemCategories': 'Masters › Item categories and attributes', 'pages/Lc': 'Purchase › Letters of credit (demo)',

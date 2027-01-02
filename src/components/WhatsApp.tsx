@@ -153,7 +153,7 @@ function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, sta
         <div className="wa-modal-head"><PopupBack onBack={onClose} /><h2><MessageCircle size={18} aria-hidden /> {title}</h2><button className="icon-btn" aria-label={tAttr('Close')} onClick={onClose}><X size={16} /></button></div>
         <p className="small muted wa-mode" data-testid="wa-mode">{cloud
           ? <>Sends from <b>{showNumber(s!.number)}</b> through the WhatsApp Cloud API{s!.env === 'sandbox' ? ' (demo sandbox: nothing leaves the browser)' : ''}. Delivered and read ticks come back here.</>
-          : <>Opens {s?.openWith === 'web' ? 'WhatsApp Web' : 'WhatsApp'} with the message filled in, on your own number. Press Send there.{s || other ? '' : ' To send straight from PROfix with the PDF attached, connect the Meta Cloud API in Settings › WhatsApp.'}</>}</p>
+          : <>Opens {s?.openWith === 'web' ? 'WhatsApp Web' : 'WhatsApp'} with the message filled in, on your own number. Press Send there.{s || other ? '' : ' To send straight from PROfixs with the PDF attached, connect the Meta Cloud API in Settings › WhatsApp.'}</>}</p>
         {!sent ? <div className="modal-body">
           <div className="form-grid">
             <Field label="To" hint={landline ? <span className="bad-text">That is a landline, so it has no WhatsApp. Use a mobile number (05…).</span> : to && !n ? <span className="bad-text">Use the country code, for example +971 50 123 4567.</span> : other ? `${customer || draft.party ? `${(customer ?? draft.party)!.name}. ` : ''}${tx('Leave it blank to choose the chat in WhatsApp.')}` : customer ? `${customer.name}${customer.contact ? ` · ${customer.contact}` : ''}` : undefined}>

@@ -44,7 +44,7 @@ export const AlertSettings = z.object({
   customerPrices: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(90).default(7) }).default({ on: true, days: 7 }),
   // BR-104 stage 3: posting documents saved as drafts and not submitted after this many days
   oldDrafts: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(365).default(30) }).default({ on: true, days: 30 }),
-  // 26 Dec: every expiry date kept in PROfix, ahead of the day, and the records that should have one and do not
+  // 26 Dec: every expiry date kept in PROfixs, ahead of the day, and the records that should have one and do not
   licenceExpiry: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(365).default(30) }).default({ on: true, days: 30 }),
   staffDocs: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(365).default(60) }).default({ on: true, days: 60 }),
   batchExpiry: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(365).default(30) }).default({ on: true, days: 30 }),

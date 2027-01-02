@@ -8,7 +8,7 @@ import { Decimal, D } from '../money.js'
 
 export type Unit = 'amount' | 'percent' | 'number'
 export interface FigureDef { name: string; unit: Unit; group: 'Sales' | 'Collection' | 'Target' | 'Team'; about: string }
-/** The figures PROfix works out itself. Their names are used in saved rules: add to the list, never rename. */
+/** The figures PROfixs works out itself. Their names are used in saved rules: add to the list, never rename. */
 export const FIGURES: FigureDef[] = [
   { name: 'Sales', unit: 'amount', group: 'Sales', about: 'Sold in the period, before VAT, after discounts and returns.' },
   { name: 'Gross profit', unit: 'amount', group: 'Sales', about: 'Sales less what the goods cost, before VAT and after returns.' },

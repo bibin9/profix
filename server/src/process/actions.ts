@@ -12,7 +12,7 @@ import { nextDocNo } from '../numbering.js'
 import { crmVisible } from '../crmAccess.js'
 import { CRM_MOMENTS, mayRead, WAITS } from './times.js'
 
-/* Workflow Studio, Phase 3 step 4 (23 Dec): what PROfix does by itself when a document waits at a step. A task for someone, or the
+/* Workflow Studio, Phase 3 step 4 (23 Dec): what PROfixs does by itself when a document waits at a step. A task for someone, or the
    next document prepared as a draft with its task. Or a message to an outside system (process/links.ts). It never posts, approves or pays anything: a draft is submitted by a
    person, with every check and approval that has always had.
 
@@ -163,7 +163,7 @@ async function planFollowUp(tx: Tx, companyId: string, a: Automation, trigger: T
   const t = today(), due = addDays(t, a.due ?? 0), id = randomUUID(), no = await nextDocNo(tx, companyId, 'ACT', t), subject = (trigger.kind === 'crm_lead' || trigger.kind === 'deal' ? a.title : `${a.title} (${doc.no})`).slice(0, 200)
   const own = trigger.kind === 'crm_lead' || trigger.kind === 'deal' ? (await tx.query<{ b: string | null }>(`SELECT branch_id AS b FROM ${table} WHERE company_id=$1 AND id=$2`, [companyId, doc.id])).rows[0]!.b : doc.branch
   await tx.query(`INSERT INTO crm_activity (company_id, id, doc_no, type, subject, due, owner, priority, status, rel_kind, rel_id, direction, notes, created, owner_id, branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,'Normal','Open',$8,$9,$10,$11,$12,$13,$14)`,
-    [companyId, id, no, a.followUp, subject, due, n.users.get(owner)!.name.slice(0, 80), rel.kind, rel.id, a.followUp === 'Call' ? 'Outbound' : null, `Planned by PROfix: ${trigger.label} (${doc.no}).`, t, owner, own])
+    [companyId, id, no, a.followUp, subject, due, n.users.get(owner)!.name.slice(0, 80), rel.kind, rel.id, a.followUp === 'Call' ? 'Outbound' : null, `Planned by PROfixs: ${trigger.label} (${doc.no}).`, t, owner, own])
   await audit(tx, { companyId, userId: null }, 'schedule', 'activity', id, null, { no, type: a.followUp, subject, by: 'Workflow Studio' })
   return { id, no, due }
 }
@@ -198,7 +198,7 @@ async function message(tx: Tx, companyId: string, a: Awaited<ReturnType<typeof l
     document: { type: a.trigger.kind, id: doc.id, number: doc.no, branch, ...(a.link?.details ? { name: doc.party ?? '', ...(total === undefined ? {} : { total: D(total).toFixed(2), currency: 'AED' }) } : {}) } }
 }
 
-const problemOf = (e: unknown) => e instanceof HttpError ? e.message : 'Something went wrong while it was made. Try again; if it happens again, tell PROfix support.'
+const problemOf = (e: unknown) => e instanceof HttpError ? e.message : 'Something went wrong while it was made. Try again; if it happens again, tell PROfixs support.'
 
 /** Everything due in one company. Each task has a transaction of its own, so one that fails leaves the others alone. */
 export async function runActions(db: Db, companyId: string, most = 200): Promise<{ made: number; failed: number; moved: number; /** one run stops at `most` for each action: there may be more to make */ more?: true }> {

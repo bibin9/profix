@@ -10,7 +10,7 @@ import { addDays, round2, today, uid } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
 
-/** Saved as a draft and submitted (PROfix save concept); nothing is sent on a draft. */
+/** Saved as a draft and submitted (PROfixs save concept); nothing is sent on a draft. */
 export type SCOStatus = 'Draft' | 'To send' | 'At subcontractor' | 'Partly received' | 'Received' | 'Cancelled'
 export interface SCReceipt { id: string; no: string; date: string; qty: number; material: number; service: number; unitCost: number; billId?: string; billNo?: string; /** Server books: this role does not see what stock costs */ noCost?: true }
 export interface SubcontractOrder {

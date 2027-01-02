@@ -7,7 +7,7 @@ import { calendarFor, dayHours, workedMs } from './calendar.js'
 import { mayOpen } from './progress.js'
 
 /* Workflow Studio, where work waits (Phase 3, 23 Dec): how long documents really wait at each step and at each approval, what
-   waits now, and what could be made shorter. It only reads, from the times PROfix recorded when each step was done; nothing is
+   waits now, and what could be made shorter. It only reads, from the times PROfixs recorded when each step was done; nothing is
    typed in and nothing is changed. The suggestions follow fixed rules (tips, below).
 
    A wait runs from the step before to this one. "Usual" is the middle value, so that one forgotten document does not change it.

@@ -1708,7 +1708,7 @@ test('UAE workforce: final settlement preview and posting, payroll cards in WPS,
   await shot(page, `142-mission-visas-${info.project.name}`)
 })
 
-test('PROfix Assist: ask a question, demand forecast, payment risk, project forecast, duplicate bill check, rate suggestion in estimates', async ({ page }, info) => {
+test('PROfixs Assist: ask a question, demand forecast, payment risk, project forecast, duplicate bill check, rate suggestion in estimates', async ({ page }, info) => {
   await page.goto('/#/reports/assist')
   await page.getByTestId('assist-q').fill('Who owes us the most?')
   await page.getByTestId('assist-ask').click()
@@ -1874,7 +1874,7 @@ test('AI highlights: badge in the menu, highlights strip on home jumps to each f
   await page.getByTestId('topnav-insights').click()
   await page.getByTestId('rarea-overview').click()
   // 1 Jan, owner: no AI entry in Overview; Sales Reports, Purchase Reports and Financial Statements stand there instead
-  await expect(page.locator('.tn-menu')).toContainText('Sales Reports'); await expect(page.locator('.tn-menu').getByRole('button', { name: /PROfix Assist/ })).toHaveCount(0)
+  await expect(page.locator('.tn-menu')).toContainText('Sales Reports'); await expect(page.locator('.tn-menu').getByRole('button', { name: /PROfixs Assist/ })).toHaveCount(0)
   await shot(page, `155-ai-badge-menu-${info.project.name}`)
   await page.keyboard.press('Escape')
   await page.goto('/#/reports/insights')
@@ -2765,7 +2765,7 @@ test('sales flow: sales order, then the tax invoice from the order, then the del
   await shot(page, `225-invoice-delivered-${info.project.name}`)
 })
 
-test('sign-in: the big PROfix logo and the tagline lead the sign-in screen, in English and Arabic', async ({ page }) => {
+test('sign-in: the big PROfixs logo and the tagline lead the sign-in screen, in English and Arabic', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('login-logo')).toBeVisible()
   expect((await page.getByTestId('login-logo').locator('svg').boundingBox())!.height).toBeGreaterThanOrEqual(60)

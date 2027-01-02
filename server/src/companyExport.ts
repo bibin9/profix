@@ -14,7 +14,7 @@ import { areaOf } from './routes/factoryreset.js'
  * CSV per list, in a folder per area. It is read through the application's own connection, so row-level security gives only
  * this company's rows, and the company is named in every query as well.
  *
- * Left out: passwords, keys and tokens, the settings of connections to other systems, and what PROfix writes for itself.
+ * Left out: passwords, keys and tokens, the settings of connections to other systems, and what PROfixs writes for itself.
  * Files and pictures are listed, without their content.
  */
 const NOT_IN_IT = new Set(['session', 'save_once', 'change_log', 'schema_migration', 'company_backup', 'notification_outbox', 'hidden_doc', 'process_snapshot',

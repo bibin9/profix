@@ -32,7 +32,7 @@ export function WhatsAppPage() {
   ]
   return (
     <div className="settings">
-      <PageHeader title="WhatsApp" subtitle={<span className="muted">Send invoices, quotations, statements and payment reminders to customers on WhatsApp. Connect your own WhatsApp by hand, or the Meta WhatsApp Cloud API to send from PROfix with the PDF attached and see when it is read.</span>} />
+      <PageHeader title="WhatsApp" subtitle={<span className="muted">Send invoices, quotations, statements and payment reminders to customers on WhatsApp. Connect your own WhatsApp by hand, or the Meta WhatsApp Cloud API to send from PROfixs with the PDF attached and see when it is read.</span>} />
       {s && <p className="small einv-conn" data-testid="wa-conn">{s.mode === 'cloud' ? <Cloud size={14} aria-hidden /> : <Smartphone size={14} aria-hidden />} {s.mode === 'cloud' ? <>Connected to the <b>WhatsApp Cloud API</b> ({s.env === 'sandbox' ? 'demo sandbox' : 'live'})</> : <>Set up for <b>manual sending</b> from {s.openWith === 'web' ? 'WhatsApp Web' : 'the WhatsApp app'}</>} · {showNumber(s.number)} · {s.profileName} · since {fmtDate(s.connectedOn)}</p>}
       {s && <div className="kpis kpis-4">
         <Kpi testid="wa-kpi-sent" label="Messages, 30 days" value={String(sum.total)} sub={`${sum.manual} opened in WhatsApp by hand`} icon={<Send size={18} />} onClick={() => setTab('messages')} />
@@ -94,9 +94,9 @@ function Connection({ admin, onDone }: { admin: boolean; onDone: () => void }) {
       <Section title="How do you want to send?">
         <div className="einv-asps" role="radiogroup" aria-label={tAttr('Way of sending')}>
           <button role="radio" aria-checked={mode === 'manual'} disabled={!admin} className={cx('country-card', mode === 'manual' && 'on')} onClick={() => setMode('manual')} data-testid="wa-mode-manual">
-            <b><Smartphone size={15} aria-hidden /> Manual: your own WhatsApp</b><span className="small muted">No Meta account needed. PROfix fills in the message and opens WhatsApp; you press Send. Free.</span></button>
+            <b><Smartphone size={15} aria-hidden /> Manual: your own WhatsApp</b><span className="small muted">No Meta account needed. PROfixs fills in the message and opens WhatsApp; you press Send. Free.</span></button>
           <button role="radio" aria-checked={mode === 'cloud'} disabled={!admin} className={cx('country-card', mode === 'cloud' && 'on')} onClick={() => setMode('cloud')} data-testid="wa-mode-cloud">
-            <b><Cloud size={15} aria-hidden /> Meta WhatsApp Cloud API</b><span className="small muted">Sends from PROfix with the PDF attached, using templates approved by Meta, and shows delivered and read. Meta charges per template message.</span></button>
+            <b><Cloud size={15} aria-hidden /> Meta WhatsApp Cloud API</b><span className="small muted">Sends from PROfixs with the PDF attached, using templates approved by Meta, and shows delivered and read. Meta charges per template message.</span></button>
         </div>
         <div className="form-grid">
           <Field label="Business WhatsApp number" hint="With the country code."><input value={f.number} onChange={e => set('number', e.target.value)} placeholder="+971 50 123 4567" disabled={!admin} data-testid="wa-number" /></Field>
@@ -111,7 +111,7 @@ function Connection({ admin, onDone }: { admin: boolean; onDone: () => void }) {
             <Field label="Attachments"><label className="check"><input type="checkbox" checked={f.attachPdf} onChange={e => set('attachPdf', e.target.checked)} disabled={!admin} /> Attach the PDF of the document</label></Field>
           </>}
         </div>
-        {mode === 'cloud' && <p className="small muted">API: <code>{GRAPH_BASE}/{'{phone-number-id}'}/messages</code>. Only the demo sandbox connects from the browser; in production the token is kept on the PROfix server and Meta's status updates arrive by webhook.
+        {mode === 'cloud' && <p className="small muted">API: <code>{GRAPH_BASE}/{'{phone-number-id}'}/messages</code>. Only the demo sandbox connects from the browser; in production the token is kept on the PROfixs server and Meta's status updates arrive by webhook.
           {admin && <> <button className="link" onClick={() => setF(x => ({ ...x, number: x.number || '+971 50 555 0100', phoneNumberId: '106540352242922', wabaId: '102290129340398', token: 'EAAdemoSandboxToken7Q2mXk91Lz0p' }))} data-testid="wa-fill-demo">Fill in the demo sandbox details</button></>}</p>}
         {admin ? <div className="inline-form">
           <Btn variant="primary" icon={<PlugZap size={15} />} onClick={connect} data-testid="wa-connect">{mode === 'cloud' ? 'Connect to Meta' : 'Save and switch on'}</Btn>
@@ -127,7 +127,7 @@ function HowItWorks() {
   return <Section title="How it works">
     <ol className="small einv-how">
       <li>Open an invoice, a sent quotation, a customer's statement or a payment reminder and click <b>WhatsApp</b>. A popup shows the number, the message and the PDF.</li>
-      <li><b>Manual:</b> click Open in WhatsApp. WhatsApp opens with the message filled in; press Send there. PROfix logs it under Messages.</li>
+      <li><b>Manual:</b> click Open in WhatsApp. WhatsApp opens with the message filled in; press Send there. PROfixs logs it under Messages.</li>
       <li><b>Cloud API:</b> click Send on WhatsApp. It goes at once from your business number, with the PDF, and turns Delivered and then Read as the customer opens it.</li>
       <li>Meta's rules: a business may message a customer only after they agree (opt-in), and outside a chat the customer started in the last 24 hours only approved templates can be sent.</li>
     </ol>
@@ -238,6 +238,6 @@ function Log() {
       <span className={cx('api-status', x.status < 300 ? 'ok' : 'bad')}>{x.method} {x.method === 'WEBHOOK' ? x.path : GRAPH_BASE + x.path} · {x.status}</span>
       <pre>{x.request ? `Request\n${JSON.stringify(x.request, null, 2)}\n\n` : ''}{x.method === 'WEBHOOK' ? 'Webhook from Meta' : 'Response'}{'\n'}{JSON.stringify(x.response, null, 2)}</pre>
     </div>}
-    <p className="small muted">Calls between PROfix and the WhatsApp Cloud API, and the status updates Meta sends back. In production they run on the PROfix server and the webhook is signed by Meta.</p>
+    <p className="small muted">Calls between PROfixs and the WhatsApp Cloud API, and the status updates Meta sends back. In production they run on the PROfixs server and the webhook is signed by Meta.</p>
   </>
 }

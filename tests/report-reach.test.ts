@@ -164,7 +164,7 @@ test('everything the old Reports menu listed is still in the new menu (Home sits
   const menu = new Set(menuTargets())
   for (const k of BASE_MENU) {
     assert.ok(screens.has(k), `${k} is still a screen`)
-    if (k === 'reports:home' || k === 'reports:library' || k === 'reports:assist') continue // 1 Jan: the user took PROfix Assist out of the menu
+    if (k === 'reports:home' || k === 'reports:library' || k === 'reports:assist') continue // 1 Jan: the user took PROfixs Assist out of the menu
     assert.ok(menu.has(k), `${k} is in the Reports menu`)
   }
 })

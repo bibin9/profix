@@ -48,7 +48,7 @@ export function PartyStatement({ side, id, onClose }: { side: 'customer' | 'supp
   const [out, setOut] = useState<SOutstanding | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  // 21 Dec (stationery checklist 8.8): with the company's mail account set up, Email sends the statement PDF from PROfix
+  // 21 Dec (stationery checklist 8.8): with the company's mail account set up, Email sends the statement PDF from PROfixs
   const [mailOn, setMailOn] = useState(false)
   useEffect(() => { if (can('finance', 'export')) mailStatusOnServer().then(r => setMailOn(r.ready), () => setMailOn(false)) }, [can])
   useEffect(() => {

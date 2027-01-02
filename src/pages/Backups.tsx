@@ -111,9 +111,9 @@ function SystemBackups() {
       <p className="small muted">{t('The whole database with every company, for the platform admin only. It cannot be downloaded here.')}</p>
       {err && <p className="small neg" role="alert" data-testid="system-backups-error">{t(err)}</p>}
       {s && !s.ready && <div className="banner warn" role="status" data-testid="backups-not-ready"><div><b>{t('Automatic backups are off: there is no place to keep them yet.')}</b>
-        <div className="small">{t('Attach a volume to the PROfix service on the host (on Railway: right-click the service, Attach volume), or set BACKUP_DIR to a folder that outlives a deploy. Backups start by themselves after that.')}</div></div></div>}
+        <div className="small">{t('Attach a volume to the PROfixs service on the host (on Railway: right-click the service, Attach volume), or set BACKUP_DIR to a folder that outlives a deploy. Backups start by themselves after that.')}</div></div></div>}
       {s?.ready && failed && !failed.ok && <div className="banner warn" role="status" data-testid="backups-failed"><div><b>{tf('The last backup failed, {when}.', { when: companyWhen(failed.at) })}</b><div className="small">{failed.message}</div></div></div>}
-      {busy && <div className="banner info" role="status" data-testid="backups-running">{restoring || s?.running === 'restore' ? t('Restoring. Nobody can use PROfix until it is done; then everybody signs in again.') : t('Backup running. You can go on working.')}</div>}
+      {busy && <div className="banner info" role="status" data-testid="backups-running">{restoring || s?.running === 'restore' ? t('Restoring. Nobody can use PROfixs until it is done; then everybody signs in again.') : t('Backup running. You can go on working.')}</div>}
       {s?.ready && <dl className="backups-facts" data-testid="backups-facts">
         <div><dt>{t('Last backup')}</dt><dd>{s.backups[0] ? companyWhen(s.backups[0].takenAt) : t('None yet')}</dd></div>
         <div><dt>{t('Next daily backup')}</dt><dd>{s.next ? companyWhen(s.next) : ''}</dd></div>
@@ -147,7 +147,7 @@ function RestorePopup({ b, onClose, onStarted }: { b: Backup; onClose: () => voi
   return <Modal title="Restore this backup?" testid="restore-popup" onClose={() => { if (!going) onClose() }}
     actions={<><Btn onClick={onClose} disabled={going}>{t('Cancel')}</Btn><Btn variant="danger" disabled={!ready || going} onClick={() => void run()} data-testid="restore-confirm">{going ? t('Checking the backup…') : t('Restore')}</Btn></>}>
     <p><b>{tf('Every company goes back to {when}.', { when: companyWhen(b.takenAt) })}</b> {t('Everything saved after that moment, by anyone, is taken out of the books.')}</p>
-    <ul className="small"><li>{t('A backup of what is there now is kept first, so you can go back.')}</li><li>{t('Nobody can use PROfix while it runs, and everybody signs in again afterwards, with the password they had then.')}</li></ul>
+    <ul className="small"><li>{t('A backup of what is there now is kept first, so you can go back.')}</li><li>{t('Nobody can use PROfixs while it runs, and everybody signs in again afterwards, with the password they had then.')}</li></ul>
     <Field label="Type RESTORE to confirm"><input value={word} onChange={e => setWord(e.target.value)} autoComplete="off" data-testid="restore-word" /></Field>
     <Field label="Your password"><input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" data-testid="restore-password"
       onKeyDown={e => { if (e.key === 'Enter' && ready && !going) void run() }} /></Field>

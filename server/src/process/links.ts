@@ -9,10 +9,10 @@ import { badRequest, conflict, notFound, type Principal } from '../access.js'
 import { openKey, sealKey } from '../ask.js'
 import type { Override } from './model.js'
 
-/* Workflow Studio, Phase 3 step 6 (23 Dec): links to outside systems. PROfix tells another system that a document reached a step.
-   It only sends: nothing an outside system answers changes anything in PROfix.
+/* Workflow Studio, Phase 3 step 6 (23 Dec): links to outside systems. PROfixs tells another system that a document reached a step.
+   It only sends: nothing an outside system answers changes anything in PROfixs.
    - Only to addresses an administrator saved, over https, on the public internet: never to this server or its own network.
-   - Each message is signed with a key both sides know, so the other side can tell that it is from PROfix.
+   - Each message is signed with a key both sides know, so the other side can tell that it is from PROfixs.
    - The message is written with the action that made it, and sent after, so no database lock is held while the other side answers.
      A server that stops half way sends it again: the other side can tell by its id. */
 
@@ -40,7 +40,7 @@ export function checkAddress(raw: string): URL {
   if (u.username || u.password) throw badRequest('Leave the user name and password out of the address.')
   if (u.port && u.port !== '8443') throw badRequest('Leave the port number out of the address.')
   const host = u.hostname.replace(/\.$/, '').toLowerCase()
-  if (isIP(host.replace(/^\[|\]$/g, '')) || !host.includes('.') || /\.(local|localhost|internal|lan|home|intranet|corp|test|invalid)$/.test(host)) throw badRequest('Use the public name of the other system, such as hooks.example.com. PROfix does not send to its own network.')
+  if (isIP(host.replace(/^\[|\]$/g, '')) || !host.includes('.') || /\.(local|localhost|internal|lan|home|intranet|corp|test|invalid)$/.test(host)) throw badRequest('Use the public name of the other system, such as hooks.example.com. PROfixs does not send to its own network.')
   u.hash = ''
   return u
 }
@@ -64,10 +64,10 @@ export async function post(url: string, key: string, id: string, body: string): 
   try {
     const u = checkAddress(url), at = Math.floor(Date.now() / 1000)
     const pinned = await pin(u)
-    if (!pinned) return 'its address leads to a private network, where PROfix does not send'
+    if (!pinned) return 'its address leads to a private network, where PROfixs does not send'
     return await new Promise<string | null>(done => {
       const req = (local(u) ? http : https).request(u, { method: 'POST', lookup: pinned, agent: false, signal: AbortSignal.timeout(WAIT_MS),
-        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'User-Agent': 'PROfix', 'X-Profix-Id': id, 'X-Profix-Signature': signature(key, at, body) } }, res => {
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'User-Agent': 'PROfixs', 'X-Profix-Id': id, 'X-Profix-Signature': signature(key, at, body) } }, res => {
         const s = res.statusCode ?? 0
         res.destroy()
         done(s >= 200 && s < 300 ? null : s >= 300 && s < 400 ? `it answered that it has moved to another address (${s}). Enter the new address` : s === 401 || s === 403 ? `it did not accept the message (${s}). Check the address and the key` : s === 404 || s === 410 ? `it does not know this address any more (${s})` : `it answered with an error (${s})`)
@@ -118,7 +118,7 @@ export async function removeLink(tx: Tx, p: Principal, id: string, ip?: string) 
 /** Send a message that says it is a test, and say at once what came of it. */
 export async function testLink(db: Db, p: Principal, id: string, ip?: string): Promise<{ ok: boolean; problem?: string }> {
   const l = await withCompany(db, p.companyId, tx => load(tx, p.companyId, id)), url = openKey(l.url_enc), key = openKey(l.key_enc)
-  const mid = randomUUID(), problem = url && key ? await post(url, key, mid, JSON.stringify({ id: mid, event: 'test', at: new Date().toISOString(), title: 'A test from PROfix. Nothing happened to any document.' })) : LOST
+  const mid = randomUUID(), problem = url && key ? await post(url, key, mid, JSON.stringify({ id: mid, event: 'test', at: new Date().toISOString(), title: 'A test from PROfixs. Nothing happened to any document.' })) : LOST
   await withCompany(db, p.companyId, tx => audit(tx, p, 'test', 'outside_link', id, null, { name: l.name, result: problem ?? 'received' }, ip))
   return problem ? { ok: false, problem } : { ok: true }
 }
@@ -142,7 +142,7 @@ export async function sendLinks(db: Db, companyId: string): Promise<{ sent: numb
         [companyId, m.id, wait === undefined ? 'failed' : 'sending', `Not sent${m.name ? ` to ${m.name}` : ''}: ${problem}.`, wait ?? 0])
       // it was tried for half a day: whoever set the link up is told, once
       if (wait === undefined && !off) await tx.query(`INSERT INTO notification (company_id, user_id, event, doc_type, doc_id, doc_no, title, body) SELECT $1, u.id, 'link.failed', NULL, NULL, $3, $4, $5 FROM app_user u WHERE u.company_id=$1 AND u.id=$2 AND u.active`,
-        [companyId, m.updated_by, m.doc_no, `${m.name} did not take a message`.slice(0, 200), `${m.doc_no} · ${m.title}. Open Workflow Studio, What PROfix did, to try again.`])
+        [companyId, m.updated_by, m.doc_no, `${m.name} did not take a message`.slice(0, 200), `${m.doc_no} · ${m.title}. Open Workflow Studio, What PROfixs did, to try again.`])
     })
     if (problem === null) out.sent++; else out.refused++
   }

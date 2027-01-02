@@ -118,7 +118,7 @@ test('the daily backup is due once after 2 AM in Dubai, and an hour after a fail
   assert.equal(dailyDue(at('2027-01-01T22:05:00Z'), b('2026-12-31T22:01:00Z'), []), true)
   assert.equal(dailyDue(at('2027-01-01T21:55:00Z'), b('2026-12-31T22:01:00Z'), []), false)
   assert.equal(dailyDue(at('2027-01-02T09:00:00Z'), b('2027-01-01T22:01:00Z'), []), false)
-  const bad: LogEntry[] = [{ at: '2027-01-01T22:01:00Z', what: 'backup', ok: false, kind: 'automatic', by: 'PROfix' }]
+  const bad: LogEntry[] = [{ at: '2027-01-01T22:01:00Z', what: 'backup', ok: false, kind: 'automatic', by: 'PROfixs' }]
   assert.equal(dailyDue(at('2027-01-01T22:30:00Z'), [], bad), false)
   assert.equal(dailyDue(at('2027-01-01T23:05:00Z'), [], bad), true)
   assert.equal(nextDaily(at('2027-01-01T21:00:00Z')), '2027-01-01T22:00:00.000Z')

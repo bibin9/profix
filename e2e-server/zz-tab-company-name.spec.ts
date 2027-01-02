@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 /* 27 Dec: the browser tab kept saying "Marwa Coast Trading" after the company was renamed. It read this browser's own saved
    list of sample companies, never the company on the server. Every test here opens in a browser that still holds such a list. */
 const PW = 'Profix-e2e-2026', START = 'Temp-pass-2026', OWN = 'Karama-Lorry-2026', STALE = 'Old Name Kept By The Browser'
-const NONE = 'PROfix · Business ERP'
+const NONE = 'PROfixs · Business ERP'
 const PHONE = { width: 390, height: 844 }
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/${name}.png` }) } }
@@ -38,25 +38,25 @@ for (const [device, size] of [['desktop', { width: 1440, height: 900 }], ['phone
     await expect(page).toHaveTitle(NONE)
     await login(page, 'layla')
     const was = await companyName(page)
-    await expect(page).toHaveTitle(`${was} · PROfix`)
+    await expect(page).toHaveTitle(`${was} · PROfixs`)
     const name = `Palm Gate Trading ${device}`
     try {
       await rename(page, name)
-      await expect(page).toHaveTitle(`${name} · PROfix`)
+      await expect(page).toHaveTitle(`${name} · PROfixs`)
       await shot(page, `${device}-renamed`)
       await page.reload()
-      await expect(page).toHaveTitle(`${name} · PROfix`)
+      await expect(page).toHaveTitle(`${name} · PROfixs`)
       await page.goto('/#/sales/invoices')
       await expect(page.locator('main h1').first()).toBeVisible()
-      await expect(page).toHaveTitle(`${name} · PROfix`)
+      await expect(page).toHaveTitle(`${name} · PROfixs`)
       await page.getByTestId('user-menu').click()
       await page.getByTestId('sign-out-top').click()
       await expect(page.getByTestId('login-email')).toBeVisible()
       await expect(page).toHaveTitle(NONE)
       await login(page, 'layla')
-      await expect(page).toHaveTitle(`${name} · PROfix`)
+      await expect(page).toHaveTitle(`${name} · PROfixs`)
     } finally { await rename(page, was) }
-    await expect(page).toHaveTitle(`${was} · PROfix`)
+    await expect(page).toHaveTitle(`${was} · PROfixs`)
   })
 }
 
@@ -68,10 +68,10 @@ test('a group of companies: the tab changes with the company picked in the top b
   await page.reload()
   const pick = page.getByTestId('company-select')
   await pick.selectOption({ label: sister })
-  await expect(page).toHaveTitle(`${sister} · PROfix`)
+  await expect(page).toHaveTitle(`${sister} · PROfixs`)
   await shot(page, 'desktop-switched-company')
   await pick.selectOption({ label: first })
-  await expect(page).toHaveTitle(`${first} · PROfix`)
+  await expect(page).toHaveTitle(`${first} · PROfixs`)
 })
 
 test('the session ends with work open: the tab keeps the company behind the sign-in', async ({ page }) => {
@@ -82,7 +82,7 @@ test('the session ends with work open: the tab keeps the company behind the sign
   await page.context().clearCookies()
   await page.getByTestId('company-save').click()
   await expect(page.getByTestId('session-held')).toBeVisible()
-  await expect(page).toHaveTitle(`${name} · PROfix`)
+  await expect(page).toHaveTitle(`${name} · PROfixs`)
 })
 
 test('every role sees the company\'s name in the tab', async ({ page }) => {
@@ -102,6 +102,6 @@ test('every role sees the company\'s name in the tab', async ({ page }) => {
   for (const who of ['layla', 'arjun', 'yousuf', 'aisha', 'mariam', ...Object.keys(made)]) for (const size of [{ width: 1440, height: 900 }, PHONE]) {
     await page.setViewportSize(size)
     await signIn(page, who)
-    await expect(page, who).toHaveTitle(`${name} · PROfix`)
+    await expect(page, who).toHaveTitle(`${name} · PROfixs`)
   }
 })

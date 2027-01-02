@@ -1,6 +1,6 @@
 /* Settings › Email Sending › Message templates (BR-108 point 6, 20 Dec): the subject and message each kind of document
    starts with in the Email popup, in the company's own words, with fields such as the customer's name, the document
-   number and the amount filled in from the document. Without one, PROfix's standard wording is used. An administrator
+   number and the amount filled in from the document. Without one, PROfixs' standard wording is used. An administrator
    changes them; everyone else's Email popup uses them. */
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useRef, useState } from 'react'
@@ -16,7 +16,7 @@ const KINDS: { id: MailDocType; label: string }[] = [
   { id: 'invoice', label: 'Tax invoice' }, { id: 'credit_note', label: 'Credit note' }, { id: 'statement', label: 'Statement of account' },
   { id: 'purchase_order', label: 'Purchase order' },
 ]
-/** What each kind starts from when the company has no wording of its own: PROfix's standard text, in template form. */
+/** What each kind starts from when the company has no wording of its own: PROfixs' standard text, in template form. */
 const STANDARD: Record<MailDocType, { subject: string; body: string }> = {
   quotation: { subject: 'Quotation {docNo}', body: 'Dear {contact},\n\nPlease find attached our quotation {docNo} for {amount}, valid until {dueDate}.\n\nKind regards,\n{user}' },
   sales_order: { subject: 'Sales order {docNo}', body: 'Dear {contact},\n\nPlease find attached our sales order confirmation {docNo} dated {date}.\n\nKind regards,\n{user}\n{company}' },

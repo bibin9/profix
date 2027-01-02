@@ -90,7 +90,7 @@ test('Sales, quotation: the same note and hold on the shared line editor; an ord
   await qty.fill('5')
   await expect(drawer(page).getByTestId('line-limit-error')).toHaveCount(0)
   await page.getByTestId('qn-save').click()
-  await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('quote-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ submitted/)
 })
 

@@ -249,7 +249,7 @@ export function ReportView({ id }: { id: string }) {
         </>} />
 
       <div className="print-header">
-        <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand>
+        <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfixs</PrintBrand>
         <h1>{view ? `${view.name} — ${def.title}` : def.title}</h1>
         <div>Filters: {chips.map(c => c.label).join(' · ') || 'None'}</div>
         <div>Printed {new Date().toLocaleString('en-GB')} · {match ? `${match.rows.length} of ${rows.length} rows, table search "${match.q || 'date range'}"` : `${rows.length} rows`} · Values in AED</div>

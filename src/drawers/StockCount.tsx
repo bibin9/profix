@@ -1,5 +1,5 @@
 /* Stock count (moved out of the page on 22 Dec so a saved count can be opened again): the sheet is the same on the page and in
- * the Edit panel of a count saved as a draft. PROfix save concept: Save keeps the counted quantities as a draft; Submit posts the
+ * the Edit panel of a count saved as a draft. PROfixs save concept: Save keeps the counted quantities as a draft; Submit posts the
  * differences, worked out on the server against the stock at that moment. */
 import { tAttr } from '../lib/i18n'
 import { useMemo, useState } from 'react'

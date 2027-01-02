@@ -80,7 +80,7 @@ test('D8: Purchase Orders opens with a summary strip: still to receive, late del
   await shot(page, 'design-d8-po-summary')
 })
 
-test('D15 and D16: the phone top bar shows the full PROfix name and keeps branch and search on one row', async ({ page }) => {
+test('D15 and D16: the phone top bar shows the full PROfixs name and keeps branch and search on one row', async ({ page }) => {
   await signIn(page, 'arjun')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#/reports/home')

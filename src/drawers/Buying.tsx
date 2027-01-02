@@ -295,7 +295,7 @@ export function PRNNew({ poId, draft }: { poId: string; draft?: DraftEdit }) {
     return { net: n * (l?.netUnit ?? r.cost), share: billed && l?.qty ? round2((l.docShare ?? 0) * n / l.qty) : 0, rate: rateFor(r.sku, l?.tax) } }), adj)
   if (!po) return <Drawer title="Purchase order not found"><p>This order no longer exists.</p></Drawer>
   const net = round2(rows.reduce((s, r) => s + (qty[r.sku] ?? 0) * r.cost, 0))
-  // PROfix save concept (BR-104 stage 3): Save keeps the return as a draft; Submit sends the goods back and raises the debit note
+  // PROfixs save concept (BR-104 stage 3): Save keeps the return as a draft; Submit sends the goods back and raises the debit note
   const saveOnServer = () => void serverAct(() => asDraft({ docType: 'purchase_return', form: { poId: po.id, qty, warranty, reason, adj: adj.form }, summary: { party: idx.suppliers.get(po.supplierId)?.name ?? '', amount: net, date: today(), text: [po.no, reason.trim(), rows.filter(r => (qty[r.sku] ?? 0) > 0).map(r => `${qty[r.sku]} × ${r.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
     () => purchaseReturnOnServer({ poId: po.id, reason, warranty, roundOff: adj.sent.roundOff, lines: rows.map((r, i) => ({ lineNo: i + 1, qty: qty[r.sku] ?? 0 })) })),
     r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}.${Number(r.unbilled) > 0 ? ` ${fmtAED(Number(r.unbilled))} comes off the bill still to come.` : ''}${Number(r.applied) > 0 ? ` ${fmtAED(Number(r.applied))} is set off against ${r.billNo}.` : ''}${Number(r.refundDue) > 0 ? ` ${fmtAED(Number(r.refundDue))} is due back from the supplier.` : ''}`)

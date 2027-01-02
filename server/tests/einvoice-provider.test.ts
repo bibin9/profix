@@ -107,7 +107,7 @@ test('sent to the provider: the XML as kept, once; its answer decides, asked by 
   assert.equal(p.send.label, 'Accepted (test)')
   assert.deepEqual([p.send.canSend, p.send.canSendAgain, p.send.canRetry, p.send.canCheck], [false, false, false, false])
   const tries = await ok(req('GET', `/einvoicing/invoice/${inv.id}/attempts`, FIN))
-  assert.deepEqual(tries.map((x: any) => `${x.by}:${x.action}:${x.result}`), ['PROfix:status:accepted', 'Arjun Menon:send:sent', 'Arjun Menon:send:queued'])
+  assert.deepEqual(tries.map((x: any) => `${x.by}:${x.action}:${x.result}`), ['PROfixs:status:accepted', 'Arjun Menon:send:sent', 'Arjun Menon:send:queued'])
   assert.equal((await told(inv.id)).length, 0, 'an accepted one needs nobody')
 })
 
@@ -295,7 +295,7 @@ test('the test connection can stand in for a provider that does not answer', asy
 /* ---- received ---- */
 const UBL = (o: { no: string; name?: string; trn?: string; order?: string; lines: [string, string, number, number][]; credit?: string; to?: string; pdf?: string }) => {
   const net = o.lines.reduce((t, l) => t + l[2] * l[3], 0), vat = Math.round(net * 5) / 100, r = o.credit ? 'CreditNote' : 'Invoice', q = o.credit ? 'CreditedQuantity' : 'InvoicedQuantity'
-  // written with other prefixes than PROfix writes, as other systems do
+  // written with other prefixes than PROfixs writes, as other systems do
   return `<?xml version="1.0"?><!-- made elsewhere --><inv:${r} xmlns:inv="urn:oasis:names:specification:ubl:schema:xsd:${r}-2" xmlns:a="x" xmlns:b="y"><b:ID>${o.no}</b:ID><b:IssueDate>2026-01-05</b:IssueDate><b:DueDate>2026-02-04</b:DueDate><b:DocumentCurrencyCode>AED</b:DocumentCurrencyCode>
   ${o.order ? `<a:OrderReference><b:ID>${o.order}</b:ID></a:OrderReference>` : ''}${o.credit ? `<a:BillingReference><a:InvoiceDocumentReference><b:ID>${o.credit}</b:ID></a:InvoiceDocumentReference></a:BillingReference>` : ''}
   ${o.pdf ? `<a:AdditionalDocumentReference><b:ID>copy</b:ID><a:Attachment><b:EmbeddedDocumentBinaryObject mimeCode="application/pdf" filename="../../${o.no}.pdf">${o.pdf}</b:EmbeddedDocumentBinaryObject></a:Attachment></a:AdditionalDocumentReference>` : ''}

@@ -16,7 +16,7 @@ import { docFile } from '../lib/fileName'
 
 /* E-invoicing on the server, "ready to send" (the owner's choice, 9 Dec): the ASP the company appointed, the seller details
    PINT AE needs, the go-live date and each customer's Peppol status are saved on the server, and every invoice and credit
-   note is checked against the mandatory fields. Nothing leaves PROfix until a provider's account and its key are connected in
+   note is checked against the mandatory fields. Nothing leaves PROfixs until a provider's account and its key are connected in
    Setup and sending is switched on, so no document ever shows a status it has not reached. */
 type Tab = 'documents' | 'received' | 'customers' | 'setup'
 const blank = (): SEInvSettings => ({ asp: 'wafeq', appointed: false, licenceNo: '', licenceType: 'TL', legalName: '', address: '', city: '', emirate: '', goLive: null, tallyCompany: '', tallySalesLedger: 'Sales', tallyVatLedger: 'Output VAT @ 5%' })
@@ -36,9 +36,9 @@ export function ServerEInvoicingPage() {
       <PageHeader title="E-Invoicing" subtitle={<span className="muted">{tr("UAE e-invoicing (Peppol PINT AE) through your Accredited Service Provider. Set up the details every e-invoice needs; each invoice and credit note is checked against the Ministry of Finance's mandatory fields, with the fix for anything missing.")}</span>} />
       {/* step 3B (21 Dec): once sending is on, the banner says where documents go; off, it reads as before */}
       {d.connection?.sending && !d.connection.tally && d.connection.provider === 'http' ? <div className="einv-banner small" role="status" data-testid={d.connected ? 'einv-live' : 'einv-sandbox'}><PlugZap size={15} aria-hidden /> <b>{tf(d.connected ? 'Connected to {name}.' : 'Sending to the test system (sandbox) of {name}.', { name: d.connection.providerName })}</b> {tr(d.connected ? 'Documents sent from here are real e-invoices: delivered over Peppol and reported to the FTA.' : 'Every status is marked as a test, and nothing counts for Peppol or the FTA.')}</div>
-      : d.connection?.sending && !d.connection.tally ? <div className="einv-banner small" role="status" data-testid="einv-test-sending"><PlugZap size={15} aria-hidden /> <b>{tr('Sending to the test connection.')}</b> {tr('Nothing leaves PROfix: it checks each document as an ASP would, and every status it gives is marked as a test. Your ASP is connected once it is chosen and its sandbox key arrives.')}</div>
+      : d.connection?.sending && !d.connection.tally ? <div className="einv-banner small" role="status" data-testid="einv-test-sending"><PlugZap size={15} aria-hidden /> <b>{tr('Sending to the test connection.')}</b> {tr('Nothing leaves PROfixs: it checks each document as an ASP would, and every status it gives is marked as a test. Your ASP is connected once it is chosen and its sandbox key arrives.')}</div>
       : <div className="einv-banner small" role="status" data-testid="einv-not-connected"><PlugZap size={15} aria-hidden /> {d.settings?.asp === 'tally'
-        ? <><b>{tr('Sending through TallyPrime.')}</b> {tr('Tally takes the ready invoices and credit notes from the voucher feed (or the file below) and its own e-invoicing sends them. Nothing is sent to Peppol or the FTA from PROfix itself.')}</>
+        ? <><b>{tr('Sending through TallyPrime.')}</b> {tr('Tally takes the ready invoices and credit notes from the voucher feed (or the file below) and its own e-invoicing sends them. Nothing is sent to Peppol or the FTA from PROfixs itself.')}</>
         : <><b>{tr('Ready to send, not sending.')}</b> {tr('Nothing is sent to an ASP, Peppol or the FTA from here until your ASP account and its API key are connected.')} {d.settings ? tf('Appointed ASP: {name}.', { name: d.asps.find(a => a.id === d.settings!.asp)?.name ?? '' }) : tr('Choose your ASP under Setup.')}</>}</div>}
       <div className="kpis kpis-4">
         <Kpi icon={<CheckCircle2 size={18} />} label="Ready to send" value={String(ready)} sub={tf('of {n} documents from {date}', { n: d.docs.length, date: fmtDate(d.from) })} tone="green" testid="einv-ready" />

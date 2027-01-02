@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
 
-/* BR-104 stage 3 (20 Dec): the PROfix save concept on the posting screens. Save keeps a draft (DRF-...), which posts
+/* BR-104 stage 3 (20 Dec): the PROfixs save concept on the posting screens. Save keeps a draft (DRF-...), which posts
    nothing to stock or the books; Submit posts it through the document's own checks. Shown on the Draft tab of each list,
    on Home under My drafts and in Smart alerts once it is old. Edit at the top, Delete in the footer, each only while it
    is a draft. As Finance, Sales (Dubai), the Sharjah storekeeper and the Owner, desktop and phone. Process Setup can

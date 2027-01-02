@@ -43,7 +43,7 @@ export function whatsAppText(r: ShareReport, maxRows = 5): string {
     if (body.length) { lines.push(''); for (const x of body.slice(0, maxRows)) lines.push(`• ${pick(x.cells)}`); if (body.length > maxRows) lines.push(`…and ${body.length - maxRows} more`) }
     if (total) lines.push('', `*${total.cells[0]}*: ${total.cells.slice(1).map((c, i) => c && t.header[i + 1] ? `${t.header[i + 1]} ${c}` : '').filter(Boolean).join(' · ')}`)
   }
-  lines.push('', 'Sent from PROfix')
+  lines.push('', 'Sent from PROfixs')
   return lines.join('\n')
 }
 /** A WhatsApp link: to one number when given (digits only, country code first), otherwise WhatsApp asks who to send to. */

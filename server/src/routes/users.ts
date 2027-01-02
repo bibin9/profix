@@ -77,7 +77,7 @@ export async function userRoutes(app: FastifyInstance) {
           `INSERT INTO app_user (company_id, id, email, username, name, role_id, all_branches, password_hash, must_change_pw) VALUES ($1,$2,$3,$9,$4,$5,$6,$7,$8)`,
           [p.companyId, id, email, body.name, body.roleId, body.branches === 'all', g?.password_hash ?? await hashPassword(body.password), g ? g.must_change_pw : true, username])
       } catch (e) {
-        // the same answer as any other unusable email, so adding users cannot be used to find out who uses PROfix elsewhere (C11)
+        // the same answer as any other unusable email, so adding users cannot be used to find out who uses PROfixs elsewhere (C11)
         if ((e as { code?: string; constraint?: string }).code === '23505' && (e as { constraint?: string }).constraint === 'app_user_username') throw badRequest('That username is taken. Choose another.')
         if ((e as { code?: string }).code === '23505') throw badRequest('That email cannot be used here. Use another email, such as a work email for this company.')
         throw e

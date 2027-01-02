@@ -1,5 +1,5 @@
 /* Settings › Data Import › From Tally: past sales (stationery checklist 10.5 and 10.6, 21 Dec). A Tally Day Book export's
-   sales vouchers come in as read-only history, matched to the customers and items already in PROfix by name, so each
+   sales vouchers come in as read-only history, matched to the customers and items already in PROfixs by name, so each
    customer's old rates show in Customer Last Rates, in the price history on a line and as the last rate on a new order
    line. Nothing is posted: no invoice, stock or balance changes. Server build only; an administrator imports. */
 import { useState } from 'react'

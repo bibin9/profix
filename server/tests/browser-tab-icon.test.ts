@@ -16,7 +16,7 @@ after(async () => teardown?.())
 test('icons are served with their types and re-checked within the hour; hashed bundles stay immutable', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'profix-icons-'))
   await mkdir(path.join(dir, 'assets'))
-  await writeFile(path.join(dir, 'index.html'), '<!doctype html><title>PROfix</title>')
+  await writeFile(path.join(dir, 'index.html'), '<!doctype html><title>PROfixs</title>')
   await writeFile(path.join(dir, 'assets', 'index-ABC.js'), 'console.log(1)')
   for (const f of ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'icon-192.png', 'site.webmanifest']) await writeFile(path.join(dir, f), 'x')
   const web = await buildApp(db, { webDir: dir })

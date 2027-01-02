@@ -48,7 +48,7 @@ export function WhatsAppCompanySend({ draft, state: first, doc, pdf: pdfHtml, on
       const m = await sendWaDocOnServer({ docType: doc.type, docId: doc.id, to: n, how: 'send', text, ...(tpl ? { templateId: tpl.id } : {}), values, ...(withPdf && pdf.bytes ? { filename: draft.attachment!, pdf: pdf.bytes } : {}), ...(record ? { record: { stop: record.stop } } : {}) })
       setSent(m)
       if (m.status === 'failed' || m.status === 'stopped') return
-      toast('ok', tf(m.status === 'queued' ? 'The message to {number} is waiting: PROfix tries again by itself.' : 'Sent on WhatsApp to {number}.', { number: showNumber('+' + m.to) }))
+      toast('ok', tf(m.status === 'queued' ? 'The message to {number} is waiting: PROfixs tries again by itself.' : 'Sent on WhatsApp to {number}.', { number: showNumber('+' + m.to) }))
       onSent?.({ id: m.id, at: new Date().toISOString(), kind: draft.kind, docId: draft.docId, docNo: draft.docNo, customerId: draft.customerId, to: m.to, via: 'cloud', text: m.body, by: user.id, status: 'Sent', events: [] })
       record?.done(m)
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }

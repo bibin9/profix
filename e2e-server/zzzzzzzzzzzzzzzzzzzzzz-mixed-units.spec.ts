@@ -177,7 +177,7 @@ test('Sales records an enquiry in cartons, quotes it, and orders 1 CTN 5 PKT: ea
   await page.getByTestId(`qty-${SKU}`).fill('2')
   await expect(page.getByTestId(`uom-eq-${SKU}`)).toHaveText('= 40 PKT')
   await page.getByTestId('enq-save').click()
-  await page.getByTestId('enq-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('enq-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Enquiry ENQ-.+ submitted/)
   await expect(dr(page).locator('.qty-shown').first()).toContainText('2 CTN')
   await shot(page, 'mx-07-enquiry-2-ctn')
@@ -185,7 +185,7 @@ test('Sales records an enquiry in cartons, quotes it, and orders 1 CTN 5 PKT: ea
   await expect(page.getByTestId(`uom-${SKU}`)).toHaveValue('CTN')
   await page.getByTestId('qn-save').click()
   await expect(toast(page)).toContainText(/Quotation QT-\S+ saved as a draft from ENQ-/)
-  await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('quote-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ submitted, valid until/)
   const q = (await apiGet<{ id: string; docNo: string }[]>(page, '/quotations'))[0]!
   const qf = await apiGet<{ lines: { sku: string; uom: string | null; qty: string }[] }>(page, `/quotations/${q.id}`)
@@ -202,7 +202,7 @@ test('Sales records an enquiry in cartons, quotes it, and orders 1 CTN 5 PKT: ea
   await mixed(page, '1 CTN 5 PKT')
   await expect(page.getByTestId(`uom-eq-${SKU}`)).toHaveText('= 25 PKT')
   await page.getByTestId('so-save').click()
-  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('so-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\d{4}-\d{5} confirmed/)
   await expect(page.getByTestId('so-lines').locator('.qty-shown').first()).toContainText('1 CTN 5 PKT')
   await shot(page, 'mx-09-sales-order-1-ctn-5-pkt')

@@ -8,10 +8,10 @@ import { sealKey } from '../ask.js'
 import { EMAIL_RE, mailBody, mailErrorText, mailReady, mailSettings, sendMail } from '../mail.js'
 
 /*
- * Email from PROfix (21 Dec, stationery checklist 8.8).
+ * Email from PROfixs (21 Dec, stationery checklist 8.8).
  * - GET/PUT /settings/mail: the company's mail account (administrators change it; the password is write-only).
  * - POST /settings/mail/test: send a short test email to check the account.
- * - GET /mail/status: whether email can go out from PROfix, for the Email popup.
+ * - GET /mail/status: whether email can go out from PROfixs, for the Email popup.
  * - POST /mail/send: one document (quotation, invoice, statement; BR-108: sales order, delivery note, credit note, purchase
  *   order) to the customer or supplier, its PDF attached, with copies (Cc) when asked. The same permission as the
  *   document's Email button: a quotation needs sales create, an invoice sales or finance view, a statement finance export.
@@ -112,9 +112,9 @@ export async function mailRoutes(app: FastifyInstance) {
     if (!b.to.length) throw badRequest('Enter the address the test email goes to.')
     const s = await withCompany(db, p.companyId, tx => mailSettings(tx, p.companyId))
     if (!mailReady(s)) throw badRequest('Save the mail account and turn email sending on first.')
-    const subject = 'PROfix test email'
+    const subject = 'PROfixs test email'
     try {
-      await sendMail(s, { to: b.to, subject, text: 'This is a test email from PROfix. Email sending works: quotations, orders, delivery notes, invoices, credit notes and statements can now be emailed from PROfix with their PDF attached.' })
+      await sendMail(s, { to: b.to, subject, text: 'This is a test email from PROfixs. Email sending works: quotations, orders, delivery notes, invoices, credit notes and statements can now be emailed from PROfixs with their PDF attached.' })
     } catch (e) {
       const msg = mailErrorText(e)
       await withCompany(db, p.companyId, tx => log(tx, p, { docType: 'test', docId: '', docNo: '', to: b.to, subject, attachment: '', ok: false, error: msg }))

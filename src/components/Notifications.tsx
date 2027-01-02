@@ -41,7 +41,7 @@ export function Notifications() {
     load(); const t = setInterval(load, 60000)
     return () => { live = false; clearInterval(t) }
   }, [server, idx.data])
-  // Smart alerts (15 Dec): the kinds this list does not already show one by one, as one line each that opens PROfix Assist
+  // Smart alerts (15 Dec): the kinds this list does not already show one by one, as one line each that opens PROfixs Assist
   const [smart, setSmart] = useState<SmartAlert[]>([])
   useEffect(() => {
     if (!server) return
@@ -95,7 +95,7 @@ export function Notifications() {
       if (kind && s.docId) openDrawer({ kind, id: s.docId }); else if (s.event === 'task.made') { showTodos(); navigate({ module: 'reports', page: 'approvals' } as Route) } else if (s.event === 'setup.scheduled') navigate({ module: 'settings', page: 'process' } as Route); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
     for (const a of smart) out.push({ id: `smart-${a.id}-${a.count}-${a.amount ?? ''}`, icon: SMART_ICON[a.id] ?? <Bell size={16} />, tone: a.severity === 'high' ? 'red' : a.severity === 'medium' ? 'amber' : 'blue',
       title: a.title, detail: a.detail, go: () => {
-        // a role with no Reports cannot open PROfix Assist: the list behind the alert opens instead
+        // a role with no Reports cannot open PROfixs Assist: the list behind the alert opens instead
         if (!can('reports', 'view') && a.report) return navigate(a.report as Route)
         focusAlert(a.id); navigate({ module: 'reports', page: 'assist' } as Route) } })
     const whs = new Set(whInScope(idx, prefs.branch, 'all').map(w => w.id))

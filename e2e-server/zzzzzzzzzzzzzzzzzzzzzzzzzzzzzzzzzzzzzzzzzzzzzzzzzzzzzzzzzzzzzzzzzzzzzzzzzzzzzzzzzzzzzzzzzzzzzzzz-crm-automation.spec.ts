@@ -68,12 +68,12 @@ test('it happens by itself, once: the manager is told, the salesperson has a vis
   await expect.poll(async () => (await acts('c5')).filter(a => a.subject.includes(quote.docNo)).length, { timeout: 40_000, intervals: [1000] }).toBe(1)
   await page.waitForTimeout(16_000); expect((await acts(deal.id)).length, 'only once').toBe(1)
   await signIn(page, 'layla'); await go(page, 'settings/process'); await page.getByTestId('ps-flow-crm').click(); await page.getByTestId('ps-auto-log').click()
-  await expect(page.getByTestId(`ps-auto-run-${deal.docNo}`)).toContainText('Visit'); await expect(page.getByTestId(`ps-auto-run-${lead.no}`)).toContainText('Omar Farouk'); await shot(page, 'what-profix-did')
+  await expect(page.getByTestId(`ps-auto-run-${deal.docNo}`)).toContainText('Visit'); await expect(page.getByTestId(`ps-auto-run-${lead.no}`)).toContainText('Omar Farouk'); await shot(page, 'what-profixs-did')
 })
 
-test('the salesperson finds the visit in My Work, says it is from PROfix, and does it', async ({ page }) => {
+test('the salesperson finds the visit in My Work, says it is from PROfixs, and does it', async ({ page }) => {
   await signIn(page, 'aisha'); await go(page, 'crm/my-work'); const [a] = await acts(deal.id)
-  await expect(page.getByText('Follow up the deal').first()).toBeVisible(); expect(a.notes).toContain('Planned by PROfix'); await shot(page, 'aisha-my-work')
+  await expect(page.getByText('Follow up the deal').first()).toBeVisible(); expect(a.notes).toContain('Planned by PROfixs'); await shot(page, 'aisha-my-work')
   await page.getByTestId('notif-btn').click(); await expect(page.getByText('Visit: Follow up the deal').first()).toBeVisible(); await shot(page, 'aisha-bell')
   await go(page, 'crm/pipeline'); await page.goto(`/?panel=${encodeURIComponent(JSON.stringify({ kind: 'deal', id: deal.id }))}#/crm/pipeline`); await expect(page.getByText('Follow up the deal').first()).toBeVisible(); await shot(page, 'deal-with-the-visit')
 })

@@ -39,7 +39,7 @@ test('Import items from a sheet: errors shown per row, good rows imported', asyn
   await expect(page.getByTestId('imp-kind-items')).toHaveAttribute('aria-pressed', 'true')
   const dl = page.waitForEvent('download')
   await page.getByTestId('imp-template').click()
-  expect((await dl).suggestedFilename()).toBe('profix-import-items.xlsx')
+  expect((await dl).suggestedFilename()).toBe('profixs-import-items.xlsx')
   await page.getByTestId('imp-sample').click()
   await expect(page.getByTestId('imp-counts')).toContainText('2 new')
   await expect(page.getByTestId('imp-counts')).toContainText('1 to update')

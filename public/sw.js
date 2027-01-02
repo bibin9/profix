@@ -1,11 +1,11 @@
 /*
- * PROfix app worker (mobile review 15 Dec). It lets phones and tablets install PROfix on the home screen, and shows a
+ * PROfixs app worker (mobile review 15 Dec). It lets phones and tablets install PROfixs on the home screen, and shows a
  * clear "You are offline" page instead of the browser's error when there is no connection.
  * It never keeps business data: every figure, list and save still goes to the server (nothing under /api is touched),
  * and every page load asks the server first, so a new version shows at once. Only the versioned screen files under
  * /assets (their names change with each version) are kept, to open faster.
  */
-const CACHE = 'profix-shell-v1'
+const CACHE = 'profix-shell-v2'
 const OFFLINE = './offline.html'
 
 self.addEventListener('install', e => {

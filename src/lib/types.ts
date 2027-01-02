@@ -697,7 +697,7 @@ export interface BOM {
   /** Server books: this role does not see what stock costs */ noCost?: true
   operations: { name: string; minutes: number; ratePerHour: number }[]; isDefault: boolean; active: boolean; createdOn: string
 }
-/** A work order is saved as a draft and submitted (PROfix save concept); nothing is made on a draft. */
+/** A work order is saved as a draft and submitted (PROfixs save concept); nothing is made on a draft. */
 export type WOStatus = 'Draft' | 'Not started' | 'In process' | 'Completed' | 'Cancelled'
 export interface WorkOrder {
   id: string; no: string; bomId: string; sku: string; qty: number; wh: string; fgWh: string; planned: string; status: WOStatus; projectId?: string; mrIds?: string[]
