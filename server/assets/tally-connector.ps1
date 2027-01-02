@@ -54,6 +54,7 @@ function Remove-Self {
 function Startup-Link { return (Join-Path ([Environment]::GetFolderPath('Startup')) ('PROfixs Tally Connector ' + (Split-Path -Leaf $dir) + '.lnk')) }
 
 if ($Setup) {
+  $paired = $false
   try {
     Write-Host ''
     Write-Host '  PROfixs Tally Connector'
@@ -62,6 +63,7 @@ if ($Setup) {
     $a = Call ($Server + '/api/tally-link/agent/pair' + $q) (Utf8 $Code) 'text/plain' '' 60 $false
     $j = Json $a
     if ($a.status -ne 200) { Write-Host ''; Write-Host ('  ' + $j.message) -ForegroundColor Red; exit 1 }
+    $paired = $true
     # the key is kept sealed for this Windows user
     $key = ConvertTo-SecureString $j.key -AsPlainText -Force | ConvertFrom-SecureString
     @{ server = $Server; key = $key } | ConvertTo-Json | Set-Content -Path $conf -Encoding UTF8
@@ -81,8 +83,13 @@ if ($Setup) {
     exit 0
   } catch {
     Write-Host ''
-    Write-Host ('  Could not reach PROfixs: ' + $_.Exception.Message) -ForegroundColor Red
-    Write-Host '  Check the internet connection of this PC and run the file again.'
+    if ($paired) {
+      Write-Host ('  Could not finish on this PC: ' + $_.Exception.Message) -ForegroundColor Red
+      Write-Host '  Download the connector again in PROfixs and run the new file.'
+    } else {
+      Write-Host ('  Could not reach PROfixs: ' + $_.Exception.Message) -ForegroundColor Red
+      Write-Host '  Check the internet connection of this PC and run the file again.'
+    }
     Note ('Set-up failed: ' + $_.Exception.Message)
     exit 1
   }

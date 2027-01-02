@@ -50,7 +50,8 @@ assert.match(await doubleClick(), /already used/); console.log('ok  the same fil
 
 /* ---- the PC is switched off and on ---- */
 const running = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${LINK}*connector.ps1*' -and $_.ProcessId -ne $PID }`
-const ps = c => spawnSync('powershell.exe', ['-NoProfile', '-Command', c], { encoding: 'utf8' }).stdout.trim()
+const { PSModulePath: _newer, ...env } = process.env // as Windows itself would start it
+const ps = c => spawnSync('powershell.exe', ['-NoProfile', '-Command', c], { encoding: 'utf8', env }).stdout.trim()
 assert.equal(ps(`@(${running}).Count`), '1', 'one connector at a time')
 ps(`${running} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`); await new Promise(r => setTimeout(r, 1500)); hellos = []
 ps(`Start-Process '${path.join(startup, shortcut())}'`)

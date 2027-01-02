@@ -69,6 +69,8 @@ export function months(from: string, to: string): { from: string; to: string }[]
 export async function connectorFile(server: string, linkId: string, code: string): Promise<string> {
   const ps = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'tally-connector.ps1'), 'utf8')
   const head = ['@echo off', 'title PROfixs Tally Connector', 'set "PFX_SELF=%~f0"',
+    // started from a newer PowerShell, Windows PowerShell would look for its own commands in the newer one's folders and not find them
+    'set "PSModulePath="',
     `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllText($env:PFX_SELF); $d=Join-Path $env:LOCALAPPDATA 'PROfixs Tally Connector\\${linkId}'; [void][IO.Directory]::CreateDirectory($d); $f=Join-Path $d 'connector.ps1'; [IO.File]::WriteAllText($f, $t.Substring($t.LastIndexOf('#PS1#')+5)); & $f -Setup -Server '${server}' -Code '${code}'"`,
     'echo.', 'pause', 'exit /b', '#PS1#']
   return (head.join('\n') + '\n' + ps).replace(/\r?\n/g, '\r\n')
