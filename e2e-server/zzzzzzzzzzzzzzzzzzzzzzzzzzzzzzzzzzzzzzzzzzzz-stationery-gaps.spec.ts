@@ -343,7 +343,7 @@ test('8.8 email from PROfix: the Owner sets up the mail account; Finance emails 
     const m = sink.mails.at(-1)!
     expect(m.to).toEqual(['accounts@gulfspark.example'])
     expect(m.data).toContain(`Subject: Tax invoice ${inv.docNo}`)
-    expect(m.data).toMatch(new RegExp(`filename=.?${inv.docNo}\\.pdf`))
+    expect(m.data.replace(/\r?\n[ \t]+/g, ' ')).toMatch(new RegExp(`filename=.?${inv.docNo} - [^"]+\\.pdf`))
     expect(m.data).toContain('Content-Type: application/pdf')
     await page.getByTestId('email-done').click()
     // an address the mail server refuses: the reason shows in the popup and nothing else changes

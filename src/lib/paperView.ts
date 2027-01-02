@@ -6,6 +6,7 @@ import { paperHtml, paperSettings, type Paper, type PaperSettings } from './cust
 import { TEMPLATE_FONTS, templateFor, withTemplate, type TemplateFont } from './paperTemplate'
 import { printHtml } from './printDoc'
 import type { WaDraft } from './whatsapp'
+import { docFile, safeName } from './fileName'
 
 export interface PaperView {
   /** The document, made from the data as it is now, so details filled in on the viewer show at once */
@@ -14,7 +15,7 @@ export interface PaperView {
   customerId?: string
   /** Ageing periods chosen for this statement only; unset, the company's own */
   ageing?: number[]
-  /** File name without the extension */
+  /** What its file name starts from: its number, or words of its own (viewFile adds the party) */
   file: string
   /** WhatsApp from the viewer: the message this document starts with. null: it is sent from its own screen, which records it */
   wa?: ((d: Data) => WaDraft) | null
@@ -29,13 +30,20 @@ export function paperFor(c: CompanyProfile, v?: PaperView | null, d?: Data): Pap
 }
 export const viewHtml = (d: Data, v: PaperView, s = paperFor(d.company, v, d), fonts = paperFonts(s.layout?.font)) => paperHtml(v.make(d, s), s, fonts)
 
+/** The name this document is saved, printed and sent under, without the ending. */
+export function viewFile(d: Data, v: PaperView, p: Paper): string {
+  // a statement, a reminder or a payslip already says what it is and its date in its own words
+  const plain = safeName(v.file) === safeName(p.no)
+  return docFile(d.company, { no: v.file, party: p.party.own ? '' : p.party.name, ...(plain ? { type: p.title[0], date: p.facts.find(f => f.label === 'Date')?.value } : {}) })
+}
+
 let open: ((v: PaperView) => void) | null = null
 /** The viewer listens while it is on the screen. */
 export const onShowPaper = (fn: ((v: PaperView) => void) | null) => { open = fn }
 export function showPaper(d: Data, v: PaperView, capturing: boolean) {
   const s = paperFor(d.company, v, d)
   if (!capturing && open) open(v)
-  else printHtml(viewHtml(d, v, s), v.make(d, s).kind)
+  else { const p = v.make(d, s); printHtml(viewHtml(d, v, s), p.kind, viewFile(d, v, p)) }
 }
 
 /** The page's typefaces as @font-face rules with full addresses, read from the app's own stylesheets. font: the template's own. */

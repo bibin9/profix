@@ -30,6 +30,7 @@ import { fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 import { EInvoicePanel } from '../pages/EInvoicing'
 import { RecordDetails } from '../components/RecordDetails'
+import { docFile } from '../lib/fileName'
 
 export function SRNNew({ invoiceId, draft }: { invoiceId: string; draft?: DraftEdit }) {
   const { idx, act, openDrawer, user, server, serverAct } = useApp()
@@ -88,9 +89,9 @@ export function SRNView({ id }: { id: string }) {
       top={<><Btn icon={<Eye size={16} />} onClick={print} data-testid="srn-print">Preview / PDF</Btn>
         {/* BR-108 (20 Dec): Email with the credit note's PDF */}
         <EmailButton perm={['sales', 'view']} testid="srn-email" vars={() => { const c = idx.customers.get(r.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: r.creditNoteNo, date: fmtDate(r.date), amount: fmtAED(r.total), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={server ? { type: 'credit_note', id: r.id } : undefined}
-          draft={() => { const c = idx.customers.get(r.customerId); return { to: c?.email ?? '', subject: `Credit note ${r.creditNoteNo}`, attachment: `${r.creditNoteNo}.pdf`,
+          draft={() => { const c = idx.customers.get(r.customerId); return { to: c?.email ?? '', subject: `Credit note ${r.creditNoteNo}`, attachment: `${docFile(idx.data.company, { no: r.creditNoteNo, party: c?.name, type: 'Tax Credit Note', date: r.date })}.pdf`,
             body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our credit note ${r.creditNoteNo} dated ${fmtDate(r.date)} for ${fmtAED(r.total)}${inv ? `, against invoice ${inv.no}` : ''}.\n\nKind regards,\n${idx.data.company.name}` } }} />
-        <DocWhatsApp perm={['sales', 'view']} testid="srn-wa" print={print} doc={() => ({ label: 'Credit note', no: r.creditNoteNo, docId: r.id, date: fmtDate(r.date), amount: fmtAED(r.total), customerId: r.customerId })} /></>}
+        <DocWhatsApp perm={['sales', 'view']} testid="srn-wa" print={print} doc={() => ({ label: 'Credit note', fileType: 'Tax Credit Note', no: r.creditNoteNo, docId: r.id, date: fmtDate(r.date), amount: fmtAED(r.total), customerId: r.customerId })} /></>}
       footer={<Actions>{inv && <Btn onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>{tf('Open invoice {no}', { no: inv.no })}</Btn>}</Actions>}>
       <FxLine fx={inv?.fx} total={r.total} what="credit note" />
       <ReturnedTogether side="customer" id={r.id} />

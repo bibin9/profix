@@ -29,6 +29,16 @@ test('the owner saves the design for everyone; others cannot; a wrong one is ref
   assert.equal((await owner.query(`SELECT count(*)::int AS n FROM audit_log WHERE company_id='marwa' AND entity='company_paper'`)).rows[0].n, 1)
 })
 
+test('the owner chooses what document files are called; everyone reads it, others cannot change it, and a name without the number is refused', async () => {
+  const N = { parts: ['party', 'no', 'date'], sep: '_' }, URL = '/api/company/file-naming'
+  await ok(req('PUT', URL, OWN, N))
+  for (const c of [WH, SAL, FIN]) { assert.deepEqual((await ok(req('GET', '/api/company', c))).features.fileNaming, N); await fails(req('PUT', URL, c, N), 403) }
+  await fails(req('PUT', URL, OWN, { parts: ['party'], sep: '_' }), 400, /number must stay/)
+  for (const bad of [{ parts: [], sep: '_' }, { parts: ['no', 'no'], sep: '_' }, { parts: ['no', 'trn'], sep: '_' }, { parts: ['no'], sep: '/' }, { parts: ['no'] }, { ...N, more: 1 }]) await fails(req('PUT', URL, OWN, bad), 400)
+  assert.deepEqual((await ok(req('GET', '/api/company', OWN))).features.paper, PAPER)
+  assert.equal((await owner.query(`SELECT count(*)::int AS n FROM audit_log WHERE company_id='marwa' AND entity='company_file_naming'`)).rows[0].n, 1)
+})
+
 const base = { name: 'Rule Trading LLC', phone: '0501234567', city: 'Dubai', vatStatus: 'unregistered', tradeLicenceNo: 'TL-77', tradeLicenceExpiry: '2099-06-30' }
 test('the document types that print item pictures are kept with the design, each once; a wrong list is refused', async () => {
   await ok(req('PUT', '/api/company/paper', OWN, { ...PAPER, pictures: ['quotation', 'proforma', 'quotation'] }))

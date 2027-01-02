@@ -115,6 +115,7 @@ import { lineStockBadges } from '../lib/stockstatus'
 import { useStockStatusData } from '../components/StockStatusData'
 import { orderAllocation } from '../lib/backorders'
 import { RecordDetails } from '../components/RecordDetails'
+import { docFile } from '../lib/fileName'
 
 function useStock() {
   const { idx } = useApp()
@@ -933,7 +934,7 @@ function PoEmail({ po }: { po: import('../lib/types').PurchaseOrder }) {
   if (x === undefined) return null
   const print = () => x ? printPurchaseOrder(idx.data, po, x) : printPurchaseOrder(idx.data, po)
   return <><EmailButton perm={['procurement', 'view']} testid="po-email" vars={() => { const s = idx.suppliers.get(po.supplierId); return { party: s?.name ?? '', contact: s?.contact ?? '', docNo: po.no, date: fmtDate(po.date), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(print)} doc={server ? { type: 'purchase_order', id: po.id } : undefined}
-    draft={() => { const s = idx.suppliers.get(po.supplierId); return { to: s?.email ?? '', subject: `Purchase order ${po.no}`, attachment: `${po.no}.pdf`,
+    draft={() => { const s = idx.suppliers.get(po.supplierId); return { to: s?.email ?? '', subject: `Purchase order ${po.no}`, attachment: `${docFile(idx.data.company, { no: po.no, party: s?.name, type: 'Purchase Order', date: po.date })}.pdf`,
       body: `Dear ${s?.contact || s?.name || 'supplier'},\n\nPlease find attached our purchase order ${po.no} dated ${fmtDate(po.date)}. Kindly confirm the delivery date.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />
     <DocWhatsApp perm={['procurement', 'view']} testid="po-wa" print={print} doc={() => ({ label: 'Purchase order', no: po.no, docId: po.id, date: fmtDate(po.date), party: idx.suppliers.get(po.supplierId) })} /></>
 }
@@ -1464,7 +1465,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
         {so.status !== 'Cancelled' && <Btn icon={<Eye size={16} />} onClick={() => printSalesOrder(idx.data, so)} data-testid="so-print">Preview / PDF</Btn>}
         {/* BR-108 (20 Dec): Email with the order's PDF, sent from PROfix once the company's mail account is set up */}
         {so.status !== 'Cancelled' && <EmailButton perm={['sales', 'view']} testid="so-email" vars={() => { const c = idx.customers.get(so.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: so.no, date: fmtDate(so.date), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(() => printSalesOrder(idx.data, so))} doc={server ? { type: 'sales_order', id: so.id } : undefined}
-          draft={() => { const c = idx.customers.get(so.customerId); return { to: c?.email ?? '', subject: `Sales order ${so.no}`, attachment: `${so.no}.pdf`,
+          draft={() => { const c = idx.customers.get(so.customerId); return { to: c?.email ?? '', subject: `Sales order ${so.no}`, attachment: `${docFile(idx.data.company, { no: so.no, party: c?.name, type: 'Sales Order', date: so.date })}.pdf`,
             body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our sales order confirmation ${so.no} dated ${fmtDate(so.date)}.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />}
         {so.status !== 'Cancelled' && <DocWhatsApp perm={['sales', 'view']} testid="so-wa" print={() => printSalesOrder(idx.data, so)} doc={() => ({ label: 'Sales order', no: so.no, docId: so.id, date: fmtDate(so.date), customerId: so.customerId })} />}
       </>}
@@ -1673,7 +1674,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
         {!inv.opening && <WhatsAppButton perm={['sales', 'view']} testid="inv-wa" draft={() => draftForInvoice(idx.data, inv.id)} pdf={() => printedHtml(print)} />}
         {/* 21 Dec (stationery checklist 8.8): Email with the invoice PDF; sent from PROfix once the company's mail account is set up */}
         {!inv.opening && <EmailButton perm={['sales', 'view']} testid="inv-email" vars={() => { const c = idx.customers.get(inv.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: inv.no, date: fmtDate(inv.date), amount: fmtAED(inv.total), dueDate: fmtDate(inv.dueDate), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(print)} doc={server ? { type: 'invoice', id: inv.id } : undefined}
-          draft={() => { const c = idx.data.customers.find(x => x.id === inv.customerId); return { to: c?.email ?? '', subject: `Tax invoice ${inv.no}`, attachment: `${inv.no}.pdf`,
+          draft={() => { const c = idx.data.customers.find(x => x.id === inv.customerId); return { to: c?.email ?? '', subject: `Tax invoice ${inv.no}`, attachment: `${docFile(idx.data.company, { no: inv.no, party: c?.name, type: 'Tax Invoice', date: inv.date })}.pdf`,
             body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our tax invoice ${inv.no} dated ${fmtDate(inv.date)} for ${fmtAED(inv.total)}, due on ${fmtDate(inv.dueDate)}.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />}
         {inv.deliverLater && dlEvent && <Btn icon={<Eye size={16} />} onClick={printDn} data-testid="inv-print-dn">Preview delivery note</Btn>}
         {canReturn && (server ? can('finance', 'create') : can('sales', 'post')) && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-return">Return goods</Btn>}

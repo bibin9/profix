@@ -205,7 +205,7 @@ test('storekeeper in Sharjah: with customer details missing a delivery note stil
   await expect(page.getByTestId('doc-missing')).toContainText('Your role cannot change customers')
   await expect(page.getByTestId('doc-fill-save')).toHaveCount(0)
   await shot(page, 'cd-14-storekeeper-missing-details')
-  await allWork(page, shjDn.docNo)
+  await allWork(page, `${shjDn.docNo} - ${bare.name}`)
 })
 
 for (const who of ['layla', 'arjun']) test(`${who}: the statement of a customer with details missing saves, prints, and offers Email and WhatsApp`, async ({ page }) => {
@@ -238,7 +238,7 @@ test('sales: a document with details missing goes out by email and WhatsApp too;
   await shot(page, 'cd-24-whatsapp-details-missing')
   await page.getByTestId('wa-modal').getByRole('button', { name: 'Close' }).first().click()
   await drawer(page).getByTestId('quote-print').click()
-  await allWork(page, q.docNo)
+  await allWork(page, `${q.docNo} - ${bare.name}`)
   await page.getByTestId('doc-fill-save').click()
   await expect(page.getByTestId('doc-missing')).toContainText('Enter the contact person')
   await shot(page, 'cd-15-sales-missing-details')

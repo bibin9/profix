@@ -11,7 +11,7 @@ import { FieldLabel } from './FieldHelp'
 import { Eye, Mail, MessageCircle, Printer, Send, Share2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { LIBRARY } from '../reports/reportBuilder'
-import { forPdf, fileStem, reportHtml, reportXlsx, whatsAppLink, whatsAppText, type ShareReport } from '../lib/share'
+import { forPdf, reportStem, reportHtml, reportXlsx, whatsAppLink, whatsAppText, type ShareReport } from '../lib/share'
 import { canShareFiles, canShareFromComputer, pdfFile, sharePdf, touchDevice } from '../lib/docPdf'
 import { useDocPdf } from '../lib/useDocPdf'
 import { printedHtml } from '../lib/printDoc'
@@ -24,6 +24,7 @@ import { readPage } from '../reports/explorer/readPage'
 import { ReportPreview, useSaveReport } from '../reports/explorer/ReportPreview'
 import { EmailSend } from './EmailDoc'
 import { useExportActions, useNoReportYet, useOnReportBar, useScreenReport, usePageExportOverride, usePageWhatsApp, type ExportFormat } from '../lib/exportActions'
+import { partyOnPage } from '../lib/exportActions'
 
 /** UX review 11 Dec, problem 6: the Report Library is a list of reports, so Export and WhatsApp wait until one is open. */
 const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library', 'home', 'report-hub', 'report-explorer'])
@@ -64,7 +65,7 @@ export function ReportShare() {
   const [preview, setPreview] = useState<ShareReport | null>(null)
   const sheet = () => {
     const main = document.getElementById('main') ?? document.body, root = main.querySelector<HTMLElement>('.page-anim') ?? main
-    const r = readPage(root, { name: (root.querySelector('.print-header h1') ?? root.querySelector('h1'))?.textContent?.trim() || document.title, said: page?.subtitle || page?.read?.().subtitle, branch: prefs.branch === 'all' ? t('All branches') : idx.branches.get(prefs.branch)?.name ?? '', company: idx.data.company.legalName })
+    const r: ShareReport = { ...readPage(root, { name: (root.querySelector('.print-header h1') ?? root.querySelector('h1'))?.textContent?.trim() || document.title, said: page?.subtitle || page?.read?.().subtitle, branch: prefs.branch === 'all' ? t('All branches') : idx.branches.get(prefs.branch)?.name ?? '', company: idx.data.company.legalName }), ...(partyOnPage() ? { party: partyOnPage() } : {}) }
     return page?.paper?.(r) ?? r
   }
   const show = () => { const r = sheet(); if (r.tables.length) setPreview(r); else toast('err', 'There is nothing to export on this screen yet. Change the filters so it shows some rows.') }
@@ -103,7 +104,7 @@ const pdfPage = (r: ShareReport) => reportHtml(forPdf(r))
 /** The report by email: the same popup as a document's, with the Excel file beside the PDF. */
 function ReportEmailPopup({ of: { r, html }, onClose }: { of: WaReport; onClose: () => void }) {
   const { idx, user } = useApp()
-  const stem = fileStem(r.title, today())
+  const stem = reportStem(idx.data.company, r, today())
   const [draft] = useState(() => ({ to: '', subject: `${r.title} · ${idx.data.company.name}`, attachment: `${stem}.pdf`,
     body: [t('Hello,'), '', `${tf('Please find attached the report {name}.', { name: r.title })}${r.subtitle ? `\n${r.subtitle}` : ''}`, '', t('Regards,'), user.name, idx.data.company.name].join('\n') }))
   return <EmailSend draft={draft} pdf={() => html ?? pdfPage({ ...r, logo: idx.data.company.logo })} onClose={onClose}
@@ -117,7 +118,7 @@ export function ReportWaPopup({ of: { r, html, make, text: first }, onClose }: {
   // 28 Dec: the PDF is ticked from the start. A phone hands only the PDF to WhatsApp (its share sheet refuses Excel files), so there Excel is a choice
   const [wa, setWa] = useState({ text: first, phone: '', attach: !phoneHere && !make, attachPdf: true })
   const pdf = useDocPdf(() => html ?? pdfPage({ ...r, logo: idx.data.company.logo }), r.title, make)
-  const stem = fileStem(r.title, today()), pdfName = `${stem}.pdf`
+  const stem = reportStem(idx.data.company, r, today()), pdfName = `${stem}.pdf`
   const excel = () => {
     if (!r.tables.length) { toast('err', 'There is no table on this report to export. Change the filters so it shows some rows.'); return null }
     return { bytes: reportXlsx(r), name: `${stem}.xlsx` }

@@ -201,7 +201,7 @@ test('on a phone the PDF and the message go straight into the share sheet; on a 
     await record(page, 'sales/orders', { kind: 'so', id: so.id }); await page.getByTestId('so-wa').click(); await expect(page.getByTestId('wa-pdf-view')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByTestId('wa-share')).toHaveCount(touch ? 0 : 1); await shot(page, touch ? 'share-sheet-phone' : 'share-pdf-computer'); await tidy(page, '.wa-modal')
     await page.getByTestId(touch ? 'wa-send' : 'wa-share').click(); await expect(page.getByTestId('wa-sent-pdf')).toContainText('went into WhatsApp')
-    expect((await shared(page))[0]).toMatchObject({ names: [`${so.docNo}.pdf`], text: expect.stringContaining(so.docNo) }); expect((await shared(page))[0]!.size).toBeGreaterThan(8_000)
+    expect((await shared(page))[0]).toMatchObject({ names: [expect.stringMatching(new RegExp(`^${so.docNo} - .+\\.pdf$`))], text: expect.stringContaining(so.docNo) }); expect((await shared(page))[0]!.size).toBeGreaterThan(8_000)
     // a report on the phone: the PDF is ticked and goes the same way
     if (touch) {
       await signIn(page, 'layla'); await page.goto('/#/reports/receivables-aging'); await page.reload(); await page.getByTestId('share-whatsapp').click(); await expect(page.getByTestId('wa-attach-pdf')).toBeChecked(); await expect(page.getByTestId('wa-attach')).not.toBeChecked()

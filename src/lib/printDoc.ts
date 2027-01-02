@@ -249,16 +249,23 @@ export function printedHtml(print: () => void): string {
   try { print() } finally { capture = null }
   return out
 }
-export function printHtml(html: string, kind: string) {
+/** file: the name the print window offers for Save as PDF, without the ending. Some browsers read it from the printed page and
+ *  some from the tab, so both carry it while the window is open. */
+export function printHtml(html: string, kind: string, file?: string) {
   if (capture) { capture(html); return }
   const f = document.createElement('iframe')
   f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
   f.setAttribute('data-testid', 'print-frame'); f.setAttribute('data-doc', kind)
   document.body.appendChild(f)
   const w = f.contentWindow!; w.document.open(); w.document.write(html); w.document.close()
+  if (file) w.document.title = file
   const back = document.activeElement as HTMLElement | null
   // after the print dialog closes, focus returns to the screen, so the Tally keys (Esc, F-keys, Ctrl+A) keep working
-  const go = () => { try { w.focus(); w.print() } catch { /* ignore */ } window.focus(); if (back?.isConnected) back.focus(); setTimeout(() => f.remove(), 60000) }
+  const go = () => {
+    const tab = document.title, putBack = () => { if (file && document.title === file) document.title = tab }
+    if (file) { document.title = file; w.addEventListener('afterprint', putBack, { once: true }); setTimeout(putBack, 60000) }
+    try { w.focus(); w.print() } catch { putBack() } window.focus(); if (back?.isConnected) back.focus(); setTimeout(() => f.remove(), 60000)
+  }
   // the page's own typefaces and pictures are read first (3 seconds at most), so the paper looks like the preview
   setTimeout(() => { void Promise.race([Promise.all([w.document.fonts?.ready, ...Array.from(w.document.images).map(im => im.complete ? null : new Promise(r => { im.onload = im.onerror = r }))]), new Promise(r => setTimeout(r, 3000))]).then(go, go) }, 250)
 }

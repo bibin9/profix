@@ -34,10 +34,11 @@ test('manual WhatsApp with the PDF: the message records the PDF and the history 
   const inv = d.invoices.find(i => !i.opening && !i.posShiftId)!
   const draft = draftForInvoice(d, inv.id)
   const m = sendWhatsApp(d, { draft, to: '+971 50 123 4567', text: 'Hello', pdf: true }, 'u1')
-  assert.equal(m.attachment, `${inv.no}.pdf`)
+  const file = `${inv.no} - ${d.customers.find(c => c.id === inv.customerId)!.name}.pdf`
+  assert.equal(m.attachment, file)
   assert.equal(m.status, 'Opened in WhatsApp')
-  assert.match(m.events[0].note ?? '', new RegExp(`${inv.no}\\.pdf`))
-  assert.ok(d.audit.some(a => a.docNo === inv.no && /Sent on WhatsApp/.test(a.action) && a.detail?.includes(`${inv.no}.pdf`)))
+  assert.ok(m.events[0].note?.includes(file))
+  assert.ok(d.audit.some(a => a.docNo === inv.no && /Sent on WhatsApp/.test(a.action) && a.detail?.includes(file)))
   const plain = sendWhatsApp(d, { draft, to: '+971 50 123 4567', text: 'Hello' }, 'u1')
   assert.equal(plain.attachment, undefined)
 })

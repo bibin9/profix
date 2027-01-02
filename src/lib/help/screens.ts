@@ -1807,6 +1807,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'The eye beside it shows that document on its template.' },
       { do: 'Standard design takes a document back to the page it had before.' },
     ] },
+    { title: 'Choose what files are called', clicks: [
+      { do: 'Under File names, tick the parts: document number, customer or supplier name, document type, document date and your company name. The number is always in the name.' },
+      { do: 'Use the arrows to put the parts in order, and choose what stands between them.', see: 'The example shows the name as it will be.' },
+      { do: 'Click Save.', see: 'Every document saved, printed to PDF, emailed or sent on WhatsApp from now on has that name.' },
+    ] },
   ], tips: ['For one document only, open it and click Customise: another template can be chosen there without changing anything for the others.', 'Copy makes a second template from the first, for example the same page with the logo on the other side.', 'A yellow note shows when a tax invoice would go out without something the UAE law asks for, such as the TRN.'],
   mistakes: ['Deleting a template that is in use: its documents go back to the standard design. Choose another template for them first.'] },
   'settings:custom-fields': { purpose: 'Add your own fields to customers, items, orders and more, without code.', steps: [

@@ -19,7 +19,7 @@ const itemOf = (d: Data, sku: string) => d.items.find(x => x.sku === sku) ?? d.i
 const curOf = (d: Data) => d.company.currency || 'AED'
 const r2 = (n: number) => Math.round(n * 100) / 100
 /** A place or a person of our own in the party's box: only a name, and what is under it. */
-const own = (label: [string, string], name: string, address: string[] = []): PaperParty => ({ label, name, attn: '', phone: '', email: '', address, trn: '' })
+const own = (label: [string, string], name: string, address: string[] = []): PaperParty => ({ label, name, attn: '', phone: '', email: '', address, trn: '', own: true })
 const seller = (d: Data): Paper['seller'] => ({ ...paperSeller(d, false), terms: undefined })
 const NO: PaperCol = { key: 'no', label: '#', optional: true }, ITEM: PaperCol = { key: 'item', label: 'Item', ar: 'الصنف' }
 const num = (key: string, label: string, ar?: string): PaperCol => ({ key, label, ar, num: true })
@@ -138,7 +138,7 @@ export const payslipView = (r: PayrollRun, l: PayrollLine, month: string): Paper
   const pay: [string, number][] = [['Basic salary', l.basic], ['Housing allowance', l.housing], ['Transport allowance', l.transport], ['Other allowance', l.other], ['Overtime', l.overtime], ['Sales commission', l.commission ?? 0]]
   const off: [string, number][] = [[`Unpaid absence (${l.unpaidDays} days)`, l.absenceDeduction], ['Salary advance recovery', l.advanceDeduction]]
   const row = ([k, v]: [string, number]): PaperRow => ({ cells: { what: k, amount: aed(v) } })
-  return { kind: 'payslip', title: ['Payslip', 'قسيمة الراتب'], no: r.no, period: month, party: own(['Employee', 'الموظف'], e?.name ?? '', [e?.designation ?? '']),
+  return { kind: 'payslip', title: ['Payslip', 'قسيمة الراتب'], no: r.no, period: month, party: { ...own(['Employee', 'الموظف'], e?.name ?? '', [e?.designation ?? '']), own: false },
     facts: [{ label: 'Employee no.', value: e?.no ?? '' }, { label: 'Bank', value: e?.bank ?? '' }, { label: 'IBAN', value: e?.iban ?? '' }, { label: 'Paid on', value: r.paidOn ? dmy(r.paidOn) : '' }], summary: { label: 'Net pay', ar: 'صافي الراتب', value: `${cur} ${aed(l.net)}` },
     cols: [{ key: 'what', label: 'Description', ar: 'البيان' }, num('amount', `Amount (${cur})`, 'المبلغ')],
     rows: [{ section: 'Earnings', cells: {} }, ...pay.filter(([, v]) => v).map(row), { section: 'Deductions', cells: {} }, ...off.filter(([, v]) => v).map(row)],

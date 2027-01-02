@@ -12,6 +12,7 @@ import { tIssue } from '../lib/einvWords'
 import { onReceivedEInvoices } from '../lib/einvReceived'
 import { EInvReceived } from '../components/EInvReceived'
 import { EInvSendBox, EInvConnectionSetup, einvTone } from '../components/EInvSend'
+import { docFile } from '../lib/fileName'
 
 /* E-invoicing on the server, "ready to send" (the owner's choice, 9 Dec): the ASP the company appointed, the seller details
    PINT AE needs, the go-live date and each customer's Peppol status are saved on the server, and every invoice and credit
@@ -58,11 +59,12 @@ export function ServerEInvoicingPage() {
 }
 
 function Documents({ d }: { d: SEInvoicing }) {
+  const { idx } = useApp()
   const [open, setOpen] = useState('')
   const x = d.docs.find(r => `${r.kind}:${r.id}` === open)
   // step 3B: the e-invoice status column, once sending has been used
   const sending = !!d.connection?.sending || d.docs.some(r => r.send?.status)
-  const xml = (kind: 'invoice' | 'credit-note', id: string, no: string) => void eInvXmlOnServer(kind, id).then(s => downloadText(`${no}.xml`, s, 'application/xml;charset=utf-8'))
+  const xml = (kind: 'invoice' | 'credit-note', id: string, no: string, customer: string) => void eInvXmlOnServer(kind, id).then(s => downloadText(`${docFile(idx.data.company, { no, party: customer })}.xml`, s, 'application/xml;charset=utf-8'))
   return <>
     <Section title={tf('Invoices and credit notes from {date}', { date: fmtDate(d.from) })}>
       <div data-testid="einv-docs"><DataTable compact tools rows={d.docs.map(r => ({ _id: `${r.kind}:${r.id}`, no: r.no, kind: tr(r.kind === 'invoice' ? 'Invoice' : 'Credit note'), date: r.date, customer: r.customer, total: r.total, endpoint: r.endpoint, ok: r.ready, check: r.ready ? tr('Ready') : tf('{n} to fix', { n: r.issues.length }), pdf: r.pdfCopy ? tr('Yes') : '', einv: r.send?.label ?? 'Not sent', einvStatus: r.send?.status ?? '' }))}
@@ -73,7 +75,7 @@ function Documents({ d }: { d: SEInvoicing }) {
           ...(sending ? [{ key: 'einv', label: 'E-invoice', render: (r: Record<string, unknown>) => <span data-testid={`einv-doc-status-${String(r.no)}`}><Badge tone={einvTone(String(r.einvStatus))}>{tr(String(r.einv))}</Badge></span> }] : [])]}
         empty={<EmptyState title="No documents to check">{tr('Invoices and credit notes dated from the go-live date appear here.')}</EmptyState>} /></div>
     </Section>
-    {x && <Section title={`${x.no} · ${x.customer} · ${fmtAED(x.total)}`} actions={<Btn icon={<FileCode2 size={15} />} onClick={() => xml(x.kind, x.id, x.no)} data-testid="einv-xml">Download PINT AE XML</Btn>}>
+    {x && <Section title={`${x.no} · ${x.customer} · ${fmtAED(x.total)}`} actions={<Btn icon={<FileCode2 size={15} />} onClick={() => xml(x.kind, x.id, x.no, x.customer)} data-testid="einv-xml">Download PINT AE XML</Btn>}>
       {x.ready ? <p className="small" data-testid="einv-doc-ready"><CheckCircle2 size={14} aria-hidden /> {tr('Every mandatory field is there.')} {d.settings?.asp === 'tally' ? tr('It is in the Tally voucher feed, and Tally sends it.') : x.send?.status ? '' : d.connection?.sending ? tr(d.connection.provider === 'http' ? 'Press Send to hand it to the provider.' : 'Press Send to hand it to the test connection.') : tr('It will go to the ASP once the account is connected.')}</p>
         : <div className="einv-issues" role="alert" data-testid="einv-issues"><b><AlertTriangle size={15} aria-hidden /> {tr('Fix these before it can be sent:')}</b><ul>{x.issues.map((i, n) => <li key={n}><b>{tIssue(i.field)}</b>: {tIssue(i.message)} <span className="muted">{tIssue(i.fix)}</span></li>)}</ul></div>}
       {x.pdfCopy && <p className="small einv-pdf"><FileText size={14} aria-hidden /> {tr('The buyer is not on Peppol (or is an export buyer): the e-invoice goes to the FTA only, so also give them the printed tax invoice.')}</p>}

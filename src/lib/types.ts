@@ -816,6 +816,8 @@ export interface CompanyProfile {
   paper?: Partial<import('./customerPaper').PaperSettings>
   /** The company's print templates, and the one each document type uses (Settings, Print Templates; 31 Dec). */
   paperTemplates?: import('./paperTemplate').PaperTemplate[]; paperUse?: Record<string, string>
+  /** What a saved, printed or sent document's file is called (Settings, Print Templates; 2 Jan) */
+  fileNaming?: import('./fileName').FileNaming
   theme?: string; brandColor?: string
   /** The company's logo as a data URI (or an https link): the menu and the printed letterhead. */
   logo?: string

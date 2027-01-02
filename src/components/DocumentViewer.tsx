@@ -9,7 +9,7 @@ import { AgeBucketPicker } from './AgeBucketPicker'
 import { PaperSheet } from './PaperSheet'
 import { PAPER_COLOURS } from './paperColours'
 import { boundsKey, boundsOf } from '../lib/ageBuckets'
-import { companyPaper, kindPaper, paperFor, embeddedFonts, onShowPaper, paperFonts, type PaperView } from '../lib/paperView'
+import { companyPaper, kindPaper, paperFor, embeddedFonts, onShowPaper, paperFonts, viewFile, type PaperView } from '../lib/paperView'
 import { blocksOf, withTemplate } from '../lib/paperTemplate'
 import { loadTemplateFonts } from '../lib/fonts'
 import { askTemplate } from '../lib/templateAsk'
@@ -67,7 +67,7 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
   const changed = JSON.stringify(s) !== JSON.stringify(company)
   const wa = paper && view && !actions ? paperWhatsApp(idx.data, paper, view, server) : null
   const html = () => paperHtml(paper!, s, paperFonts(s.layout?.font))
-  const file = view?.file.replace(/[\\/:*?"<>|]+/g, '-') ?? ''
+  const file = view && paper ? viewFile(idx.data, view, paper) : ''
   const save = async (as: 'pdf' | 'html') => {
     if (!paper) return
     setMaking(as)
@@ -96,7 +96,7 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
             {/* 28 Dec: every document opened here goes to WhatsApp as the page shown; a statement brings its own button in actions */}
             {wa && <WhatsAppButton key={paper!.no} perm={wa.perm} testid="doc-wa" draft={wa.draft} pdf={html} onSent={wa.quote?.status === 'Ready to send' && server ? m => void serverAct(() => markQuoteSentOnServer(wa.quote!.id, 'whatsapp', m.to), tf('{no} marked as sent to the customer.', { no: wa.quote!.no })) : undefined} />}
             <Btn icon={<FileCode2 size={16} />} disabled={!paper || !!making} onClick={() => void save('html')} data-testid="doc-html">HTML</Btn>
-            <Btn icon={<Printer size={16} />} disabled={!paper} onClick={() => printHtml(html(), paper!.kind)} data-testid="doc-print">Print</Btn>
+            <Btn icon={<Printer size={16} />} disabled={!paper} onClick={() => printHtml(html(), paper!.kind, file)} data-testid="doc-print">Print</Btn>
             <Btn variant="primary" icon={<Download size={16} />} disabled={!paper || !!making} onClick={() => void save('pdf')} data-testid="doc-pdf">{making === 'pdf' ? 'Preparing PDF…' : 'Save PDF'}</Btn>
             <button type="button" className="icon-btn" aria-label={tx('Close')} onClick={onClose} data-testid="doc-close"><X size={18} /></button>
           </div>

@@ -13,6 +13,8 @@ import { EmailButton } from '../components/EmailDoc'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForPartyStatement } from '../lib/whatsapp'
 import { mailStatusOnServer } from '../lib/mailServer'
+import { docFile } from '../lib/fileName'
+import { paperFor, viewFile } from '../lib/paperView'
 
 /**
  * Client notes 17 Dec (2.1): "Statement" on the customer (and supplier) profile. Full screen since 25 Dec, on the same
@@ -75,7 +77,7 @@ export function PartyStatement({ side, id, onClose }: { side: 'customer' | 'supp
     actions={html => <>
       {mailOn && can('finance', 'export') && ready && <EmailButton perm={['finance', 'export']} testid="st-email-send" pdf={html} doc={{ type: 'statement', id }}
         vars={() => ({ party: name, contact: (p as { contact?: string } | undefined)?.contact ?? '', docNo: title, date: period, amount: st ? fmtAED(n(st.closing)) : os ? fmtAED(n(os.open)) : '', company: co.name })}
-        draft={() => ({ to: email, subject: `${title} · ${co.name}`, body, attachment: `${title} ${name}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ') })} />}
+        draft={() => ({ to: email, subject: `${title} · ${co.name}`, body, attachment: `${view ? viewFile(idx.data, view, view.make(idx.data, paperFor(co, view))) : docFile(co, { no: title, party: name })}.pdf` })} />}
       {!mailOn && email && can('finance', 'export') && <a className={cx('btn', !ready && 'btn-denied')} href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`${title} · ${co.name}`)}&body=${encodeURIComponent(body)}`} onClick={e => { if (!ready) e.preventDefault() }} data-testid="st-email"><Mail size={16} /> {tx('Email')}</a>}
       {ready && p && <WhatsAppButton perm={['finance', 'export']} testid="st-wa" pdf={html}
         draft={() => draftForPartyStatement(idx.data, side, id, kind === 'ledger' ? from : asOf, kind === 'ledger' ? to : asOf, st ? n(st.closing) : n(os?.ledger ?? os?.open), kind === 'ledger' ? undefined : `Outstanding-${p.code}-${asOf}`)} />}

@@ -1,3 +1,4 @@
+import { docFile, type FileNaming } from '../../../src/lib/fileName.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
@@ -80,7 +81,9 @@ export async function eInvReceiveRoutes(app: FastifyInstance) {
     const { id } = Id.parse(req.params)
     return withCompany(db, p.companyId, async tx => {
       const x = await one(tx, p, id)
-      void reply.header('content-type', 'application/xml; charset=utf-8').header('x-content-type-options', 'nosniff').header('content-disposition', `attachment; filename="${(x.no || 'e-invoice').replace(/[^\w.-]/g, '-')}.xml"`)
+      // named like every other document: the number and who it is from, in the company's own order
+      const co = (await tx.query<{ name: string; fileNaming?: FileNaming }>(`SELECT name, features->'fileNaming' AS "fileNaming" FROM company WHERE id=$1`, [p.companyId])).rows[0]
+      void reply.header('content-type', 'application/xml; charset=utf-8').header('x-content-type-options', 'nosniff').header('content-disposition', `attachment; filename="${(x.no || 'e-invoice').replace(/[^\w.-]/g, '-')}.xml"; filename*=UTF-8''${encodeURIComponent(docFile(co ?? {}, { no: x.no || 'e-invoice', party: x.supplier })).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}.xml`)
       return xmlOf(tx, p, id)
     })
   })

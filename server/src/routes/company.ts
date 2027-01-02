@@ -1,3 +1,4 @@
+import { NAME_PARTS, NAME_SEPS } from '../../../src/lib/fileName.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany, withTx } from '../db.js'
@@ -197,6 +198,23 @@ export async function companyRoutes(app: FastifyInstance) {
       await tx.query(`UPDATE company SET features=COALESCE(features, '{}'::jsonb) || $2::jsonb WHERE id=$1`, [p.companyId, JSON.stringify(t)])
       await audit(tx, p, 'update', 'company_theme', p.companyId, { theme: was.theme ?? null, brandColor: was.brandColor ?? null }, t, req.ip)
       return t
+    })
+  })
+
+  /** 2 Jan: what a saved, printed or sent document's file is called: the parts, their order and what stands between them. */
+  app.put('/company/file-naming', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const parsed = z.object({ parts: z.array(z.enum(NAME_PARTS)).min(1).max(NAME_PARTS.length), sep: z.enum(NAME_SEPS) }).strict()
+      .refine(n => new Set(n.parts).size === n.parts.length, 'Each part can be in the name once.')
+      .refine(n => n.parts.includes('no'), 'The document number must stay in the name, so two files never have the same one.').safeParse(req.body)
+    if (!parsed.success) throw badRequest(parsed.error.issues.find(i => i.code === 'custom')?.message ?? 'Choose the parts of the file name.')
+    return withCompany(db, p.companyId, async tx => {
+      const cur = (await tx.query<Row>('SELECT features FROM company WHERE id=$1 FOR UPDATE', [p.companyId])).rows[0]
+      if (!cur) throw notFound('Company')
+      await tx.query(`UPDATE company SET features=COALESCE(features, '{}'::jsonb) || $2::jsonb WHERE id=$1`, [p.companyId, JSON.stringify({ fileNaming: parsed.data })])
+      await audit(tx, p, 'update', 'company_file_naming', p.companyId, (cur.features as { fileNaming?: unknown } | null)?.fileNaming ?? null, parsed.data, req.ip)
+      return { fileNaming: parsed.data }
     })
   })
 

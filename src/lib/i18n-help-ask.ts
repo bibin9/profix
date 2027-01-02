@@ -172,6 +172,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Ask the Owner. They open Settings › Users & Roles, click Reset a password and give you a temporary one. To change a password you know, click your name at the top right.': 'اطلب من المالك أن يفتح الإعدادات › المستخدمون والأدوار ويضغط إعادة تعيين كلمة المرور ويعطيك كلمة مؤقتة. ولتغيير كلمة مرور تعرفها اضغط اسمك في أعلى الشاشة.',
   'How do I put our logo on invoices and other documents?': 'كيف أضع شعارنا على الفواتير والمستندات الأخرى؟',
   'Open Settings › Company Profile. Under Company logo click Choose an image, then Save profile.': 'افتح الإعدادات › ملف الشركة. تحت شعار الشركة اضغط اختيار صورة ثم حفظ الملف.',
+  'How do I change the file name of a saved or sent document?': 'كيف أغيّر اسم ملف المستند المحفوظ أو المرسل؟',
+  'A file is named with the document number and the customer or supplier name. An administrator can add the type, the date or the company name, and change the order, in Settings › Print Templates.': 'يُسمّى الملف برقم المستند واسم العميل أو المورّد. ويمكن للمسؤول إضافة النوع أو التاريخ أو اسم الشركة وتغيير الترتيب من الإعدادات › قوالب الطباعة.',
   'How do I print a document or save it as a PDF?': 'كيف أطبع مستنداً أو أحفظه بصيغة PDF؟',
   'Open the document and click Preview / PDF or Print. From the preview you can save it as a PDF or print it.': 'افتح المستند واضغط معاينة / PDF أو طباعة. من المعاينة يمكنك حفظه بصيغة PDF أو طباعته.',
   'How do I export a report to Excel?': 'كيف أصدّر تقريراً إلى إكسل؟',

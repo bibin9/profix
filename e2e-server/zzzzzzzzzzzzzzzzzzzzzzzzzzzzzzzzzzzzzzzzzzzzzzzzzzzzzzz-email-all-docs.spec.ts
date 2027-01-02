@@ -31,6 +31,8 @@ const openDoc = async (page: Page, list: string, docNo: string) => {
   await expect(drawer(page)).toContainText(docNo)
 }
 const SMTP = 4129
+/** A long header goes on to the next line: back to one line. */
+const unfold = (s: string) => s.replace(/\r?\n[ \t]+/g, ' ')
 let sink: Awaited<ReturnType<typeof startSmtpSink>>
 let so: Row, dn: Row, cn: Row, po: Row
 
@@ -71,7 +73,7 @@ test('sales emails the sales order with its PDF and a copy; the popup then lists
   const m = sink.mails.at(-1)!
   expect(m.to.sort()).toEqual(['buyer@gulfspark.example', 'manager@gulfspark.example'])
   expect(m.data).toContain('Cc: manager@gulfspark.example')
-  expect(m.data).toMatch(new RegExp(`filename=.?${so.docNo}\\.pdf`))
+  expect(unfold(m.data)).toMatch(new RegExp(`filename=.?${so.docNo} - [^"]+\\.pdf`))
   expect(m.data).toContain('Content-Type: application/pdf')
   await page.getByTestId('email-done').click()
   await drawer(page).getByTestId('so-email').click()
@@ -89,7 +91,7 @@ test('owner emails the delivery note; finance the credit note and the purchase o
   await expect(page.getByTestId('email-pdf-view')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('email-send-direct').click()
   await expect(page.getByTestId('email-sent-direct')).toContainText('stores@gulfspark.example')
-  expect(sink.mails.at(-1)!.data).toMatch(new RegExp(`filename=.?${dn.docNo}\\.pdf`))
+  expect(unfold(sink.mails.at(-1)!.data)).toMatch(new RegExp(`filename=.?${dn.docNo} - [^"]+\\.pdf`))
   await shot(page, 'em-03-delivery-note-emailed')
 
   await signIn(page, 'arjun')
@@ -100,7 +102,7 @@ test('owner emails the delivery note; finance the credit note and the purchase o
   await expect(page.getByTestId('email-pdf-view')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('email-send-direct').click()
   await expect(page.getByTestId('email-sent-direct')).toContainText('accounts@gulfspark.example')
-  expect(sink.mails.at(-1)!.data).toMatch(new RegExp(`filename=.?${cn.docNo}\\.pdf`))
+  expect(unfold(sink.mails.at(-1)!.data)).toMatch(new RegExp(`filename=.?${cn.docNo} - [^"]+\\.pdf`))
   await shot(page, 'em-04-credit-note-emailed')
 
   await openDoc(page, '/#/procurement/orders', po.docNo)
@@ -110,7 +112,7 @@ test('owner emails the delivery note; finance the credit note and the purchase o
   await expect(page.getByTestId('email-pdf-view')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('email-send-direct').click()
   await expect(page.getByTestId('email-sent-direct')).toContainText('orders@supplier.example')
-  expect(sink.mails.at(-1)!.data).toMatch(new RegExp(`filename=.?${po.docNo}\\.pdf`))
+  expect(unfold(sink.mails.at(-1)!.data)).toMatch(new RegExp(`filename=.?${po.docNo} - [^"]+\\.pdf`))
   await shot(page, 'em-05-purchase-order-emailed')
 })
 

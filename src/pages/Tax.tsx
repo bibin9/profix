@@ -28,7 +28,7 @@ import { DemoScope } from './Finance'
 import { printStatement, demoStatement, printedHtml } from '../lib/printDoc'
 import { WhatsAppButton, WhatsAppSend } from '../components/WhatsApp'
 import { useExcelBar } from '../components/ReportShare'
-import { useOwnWhatsApp } from '../lib/exportActions'
+import { useOwnWhatsApp, usePartyOnPage } from '../lib/exportActions'
 import { draftForPartyStatement } from '../lib/whatsapp'
 import { addDays, daysBetween, downloadText, fmtAED, fmtAEDShort, fmtDate, today, round2, cx, fmtRange } from '../lib/util'
 
@@ -94,6 +94,7 @@ function DemoStatementsPage() {
   const s = cur ? statementOfAccount(idx.data, kind, cur, from, to) : null
   const [picked, setPicked] = useState<string | null>(null)
   const ages = picked ? boundsOf(picked) : companyPaper(idx.data.company).ageing
+  usePartyOnPage(party?.name)
   const mail = kind === 'customer' && cur ? statementEmail(idx.data, cur, from, to) : null
   // 26 Dec: one WhatsApp button. The one beside Export above the page sends this statement; without that bar the page has its own
   const [wa, setWa] = useState(false), bar = useExcelBar(), mayWa = !!s && !!party && can('finance', 'export')
