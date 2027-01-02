@@ -1,5 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
+// without a UTF-8 locale Chromium on Linux saves a file with an Arabic name as "download"
+process.env.LC_ALL ||= 'C.UTF-8'
+
 // Server mode end to end: the real API and PostgreSQL behind the screens (npx playwright test -c playwright.server.config.ts).
 const executablePath = process.env.PW_CHROME || undefined
 // tests written before 17 Dec read a saved document straight after saving; the list landing is tested on its own (save-lands-on-list)

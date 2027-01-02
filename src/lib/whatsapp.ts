@@ -12,6 +12,7 @@ import type { Data } from './types'
 import { PostingError, invoiceBalance } from './engine'
 import { audit } from './approvals'
 import { letterDate, today, uid } from './util'
+import { docFile } from './fileName'
 
 const fail = (m: string): never => { throw new PostingError(m) }
 
@@ -202,17 +203,17 @@ export interface WaDraft { kind: WaKind; docId?: string; docNo?: string; custome
 export const waLabel = (x: Pick<WaDraft, 'kind' | 'label'>) => x.label || WA_KIND_LABEL[x.kind]
 
 /** Any other document: a short message naming it, for the person to check, with the PDF. */
-export function draftForDocument(d: Data, x: { label: string; no: string; docId?: string; date?: string; amount?: string; customerId?: string; party?: { name: string; contact?: string; phone?: string }; file?: string }): WaDraft {
+export function draftForDocument(d: Data, x: { label: string; no: string; docId?: string; date?: string; amount?: string; customerId?: string; party?: { name: string; contact?: string; phone?: string }; file?: string; /** the type in its file name, where the paper is titled otherwise */ fileType?: string }): WaDraft {
   const c = x.customerId ? d.customers.find(y => y.id === x.customerId) : undefined
   const to = x.party ?? (c ? { name: c.name, contact: c.contact, phone: c.phone } : undefined)
   const what = `${x.label.toLowerCase()}${x.no ? ` ${x.no}` : ''}${x.date ? ` dated ${x.date}` : ''}${x.amount ? ` for ${x.amount}` : ''}`
   return { kind: 'document', label: x.label, docId: x.docId ?? x.no, docNo: x.no, ...(c ? { customerId: c.id } : {}), ...(to ? { party: { name: to.name, phone: to.phone } } : {}), values: {},
-    attachment: `${(x.file ?? (x.no || x.label)).replace(/[\\/:*?"<>|]+/g, '-')}.pdf`,
+    attachment: `${docFile(d.company, { no: x.file ?? (x.no || x.label), party: to?.name, ...(x.file || !x.no ? {} : { type: x.fileType ?? x.label, date: x.date }) })}.pdf`,
     text: `${to ? `Dear ${to.contact || to.name}, please` : 'Please'} find the ${what}. ${d.company.name}` }
 }
 /** A statement of account: the customer's own template, or a message that a supplier's balance is what we owe. */
 export function draftForPartyStatement(d: Data, side: 'customer' | 'supplier', partyId: string, from: string, to: string, closing: number, file?: string): WaDraft {
-  if (side === 'customer') return { ...draftForStatement(d, partyId, from, to, closing), ...(file ? { attachment: `${file}.pdf` } : {}) }
+  if (side === 'customer') return { ...draftForStatement(d, partyId, from, to, closing), ...(file ? { attachment: `${docFile(d.company, { no: file, party: d.customers.find(c => c.id === partyId)?.name })}.pdf` } : {}) }
   const s = d.suppliers.find(x => x.id === partyId) ?? fail('Supplier not found.')
   return { ...draftForDocument(d, { label: 'Statement of account', no: `to ${letterDate(to)}`, docId: `soa-${partyId}-${to}`, party: s, file: file ?? `Statement-${s.code}-${to}` }),
     text: `Dear ${s.contact || s.name}, please find our statement of your account from ${letterDate(from)} to ${letterDate(to)}. Balance owed to you: ${money(closing)}. Please let us know if anything does not match your records. ${d.company.name}` }
@@ -221,18 +222,18 @@ export function draftForPartyStatement(d: Data, side: 'customer' | 'supplier', p
 export function draftForInvoice(d: Data, invoiceId: string): WaDraft {
   const i = d.invoices.find(x => x.id === invoiceId) ?? fail('Invoice not found.')
   const c = d.customers.find(x => x.id === i.customerId)
-  return { kind: 'invoice', docId: i.id, docNo: i.no, customerId: i.customerId, attachment: `${i.no}.pdf`,
+  return { kind: 'invoice', docId: i.id, docNo: i.no, customerId: i.customerId, attachment: `${docFile(d.company, { no: i.no, party: c?.name, type: 'Tax Invoice', date: i.date })}.pdf`,
     values: { customer: c?.name, contact: c?.contact || c?.name, company: d.company.name, docNo: i.no, date: letterDate(i.date), amount: money(i.total), dueDate: letterDate(i.dueDate), balance: money(invoiceBalance(i)) } }
 }
 export function draftForQuote(d: Data, quoteId: string, total: number): WaDraft {
   const q = d.quotations.find(x => x.id === quoteId) ?? fail('Quotation not found.')
   const c = d.customers.find(x => x.id === q.customerId)
-  return { kind: 'quotation', docId: q.id, docNo: q.no, customerId: q.customerId, attachment: `${q.no}.pdf`,
+  return { kind: 'quotation', docId: q.id, docNo: q.no, customerId: q.customerId, attachment: `${docFile(d.company, { no: q.no, party: c?.name, type: 'Quotation', date: q.date })}.pdf`,
     values: { customer: c?.name, contact: c?.contact || c?.name, company: d.company.name, docNo: q.no, date: letterDate(q.date), amount: money(total), validUntil: letterDate(q.validUntil) } }
 }
 export function draftForStatement(d: Data, customerId: string, from: string, to: string, closing: number): WaDraft {
   const c = d.customers.find(x => x.id === customerId) ?? fail('Customer not found.')
-  return { kind: 'statement', docId: `soa-${customerId}-${to}`, docNo: `Statement to ${letterDate(to)}`, customerId, attachment: `Statement-${c.code}-${to}.pdf`,
+  return { kind: 'statement', docId: `soa-${customerId}-${to}`, docNo: `Statement to ${letterDate(to)}`, customerId, attachment: `${docFile(d.company, { no: `Statement-${c.code}-${to}`, party: c.name })}.pdf`,
     values: { customer: c.name, contact: c.contact || c.name, company: d.company.name, from: letterDate(from), to: letterDate(to), balance: money(closing) } }
 }
 export function draftForReminder(d: Data, customerId: string, level: 1 | 2 | 3, invoiceNos: string[], overdue: number, payBy: string): WaDraft {

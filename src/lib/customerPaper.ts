@@ -39,7 +39,7 @@ export const AGEING_MAX = 10
 export const AGEING_LAST = 3650
 
 export interface PaperCol { key: string; label: string; ar?: string; num?: boolean; /** can the user switch it off */ optional?: boolean }
-export interface PaperParty { label: [string, string]; name: string; code?: string; attn: string; phone: string; email: string; address: string[]; trn: string; taxNo?: [string, string] }
+export interface PaperParty { label: [string, string]; name: string; code?: string; attn: string; phone: string; email: string; address: string[]; trn: string; taxNo?: [string, string]; /** a place, a person or words of our own in the party's box: nobody to name a file after */ own?: boolean }
 export interface PaperRow {
   cells: Record<string, string>
   /** Quiet lines under the item, each a detail the user can switch off by its key */

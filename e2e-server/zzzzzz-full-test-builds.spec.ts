@@ -226,7 +226,7 @@ test.describe('e-invoicing on the server (ready to send, nothing sent)', () => {
     await expect(page.getByTestId(first.ready ? 'einv-doc-ready' : 'einv-issues')).toBeVisible()
     const dl = page.waitForEvent('download')
     await page.getByTestId('einv-xml').click()
-    expect((await dl).suggestedFilename()).toBe(`${first.no}.xml`)
+    expect((await dl).suggestedFilename()).toMatch(new RegExp(`^${first.no} - .+\\.xml$`))
     await shot(page, 'ft-10-einvoicing-documents')
     await page.getByTestId('einv-tab-setup').click()
     await expect(page.getByTestId('einv-save')).toHaveCount(0) // nothing changed since saving

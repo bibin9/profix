@@ -10,6 +10,7 @@ import { portalUsers, portalUserFor, inviteToPortal, revokePortal, portalView, p
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, Field, StatusBadge, EmptyState } from '../components/ui'
 import { downloadText, fmtAED, fmtDate, cx } from '../lib/util'
+import { docFile } from '../lib/fileName'
 
 type Tab = 'home' | 'orders' | 'invoices' | 'quotes' | 'request' | 'support'
 const TABS: { id: Tab; label: string; icon: typeof Package }[] = [
@@ -89,7 +90,7 @@ function PortalPreview({ customerId }: { customerId: string }) {
   const [paying, setPaying] = useState<{ id: string; amount: string; card: string } | null>(null)
   const [req, setReq] = useState({ subject: '', sku: '', qty: '' })
   const [tk, setTk] = useState({ issue: '', sku: '', serial: '', urgent: false })
-  const statement = () => downloadText(`statement-${c.code}.csv`, ['Date,Document,Due,Total,Paid,Balance', ...v.invoices.map(x => `${x.inv.date},${x.inv.no},${x.inv.dueDate},${x.inv.total.toFixed(2)},${x.inv.paid.toFixed(2)},${x.balance.toFixed(2)}`), `,,,,Total owed,${v.owed.toFixed(2)}`].join('\n'), 'text/csv')
+  const statement = () => downloadText(`${docFile(d.company, { no: `Statement-${c.code}`, party: c.name })}.csv`, ['Date,Document,Due,Total,Paid,Balance', ...v.invoices.map(x => `${x.inv.date},${x.inv.no},${x.inv.dueDate},${x.inv.total.toFixed(2)},${x.inv.paid.toFixed(2)},${x.balance.toFixed(2)}`), `,,,,Total owed,${v.owed.toFixed(2)}`].join('\n'), 'text/csv')
   const item = (sku: string) => d.items.find(i => i.sku === sku)?.name ?? sku
   return (
     <div className="portal-frame" data-testid="portal-frame">

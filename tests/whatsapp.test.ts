@@ -48,7 +48,7 @@ test('Cloud API: sends an approved template with the PDF, then delivered and rea
   const now = Date.now()
   const t = templateFor(d, 'invoice')!
   const m = sendWhatsApp(d, { draft: draftForInvoice(d, inv.id), to: contactOf(d, c.id).number, templateId: t.id }, 'u4', now)
-  assert.equal(m.status, 'Sent'); assert.equal(m.via, 'cloud'); assert.equal(m.attachment, `${inv.no}.pdf`)
+  assert.equal(m.status, 'Sent'); assert.equal(m.via, 'cloud'); assert.equal(m.attachment, `${inv.no} - ${d.customers.find(c => c.id === inv.customerId)!.name}.pdf`)
   assert.ok(m.text.includes(inv.no))
   const call = d.waLog!.filter(l => l.method === 'POST').at(-1)!
   assert.equal(call.path, `/${d.whatsapp!.phoneNumberId}/messages`)

@@ -14,6 +14,7 @@ import type { SPOPrint } from './server'
 import { VAT_RATE } from './engine'
 import { phoneShown } from './phone'
 import { partyShownName } from './partyRules'
+import { docFile } from './fileName'
 
 interface PLine { sku: string; name: string; description: string; qty: number; uom: string; stockUom: string; factor: number; price: number; gross: number; discPct: number | null; discount: number; net: number; rate: number; vat: number
   /** UAT 14 Dec: entered in mixed units: "2 CTN 10 PKT", printed so with the stock-unit total underneath */
@@ -103,4 +104,4 @@ export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): str
 }
 
 /** Print the order, or save it as PDF from the print dialog. */
-export const printPurchaseOrder = (d: Data, po: PurchaseOrder, s?: SPOPrint) => printHtml(purchaseOrderHtml(d, po, s), 'purchase-order')
+export const printPurchaseOrder = (d: Data, po: PurchaseOrder, s?: SPOPrint) => printHtml(purchaseOrderHtml(d, po, s), 'purchase-order', docFile(d.company, { no: po.no, party: d.suppliers.find(x => x.id === po.supplierId)?.name, type: 'Purchase Order', date: po.date }))

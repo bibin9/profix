@@ -5,7 +5,7 @@
    button in the page. The button itself is ExportMenu in components/ExportMenu.tsx. */
 import { createElement, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useApp } from './store'
-import { fileStem, readReport, reportCsv, reportHtml, reportXlsx, type ShareReport } from './share'
+import { readReport, reportStem, reportCsv, reportHtml, reportXlsx, type ShareReport } from './share'
 import { downloadBytes } from './xlsx'
 import { downloadText, fmtDate, today } from './util'
 import { ExportMenu } from '../components/ExportMenu'
@@ -36,7 +36,7 @@ export function useScreenReport() {
     const title = main.querySelector('.page-anim h1')?.textContent?.trim() || document.title
     const own = main.querySelector('.page-anim .print-header > div:last-child')?.textContent?.trim()
     const branch = prefs.branch === 'all' ? 'All branches' : idx.branches.get(prefs.branch)?.name ?? ''
-    return readReport(main.querySelector('.page-anim') ?? main, title, [own || branch, `printed ${fmtDate(today())}`].filter(Boolean).join(' · '), idx.data.company.legalName)
+    return { ...readReport(main.querySelector('.page-anim') ?? main, title, [own || branch, `printed ${fmtDate(today())}`].filter(Boolean).join(' · '), idx.data.company.legalName), ...(pageParty ? { party: pageParty } : {}) }
   }
 }
 
@@ -48,7 +48,7 @@ export function useExportActions(read: () => ShareReport, own: ExportHandlers = 
     if (!r.tables.length) { toast('err', 'There is nothing to export on this screen yet. Change the filters so it shows some rows.'); return null }
     return r
   }
-  const name = (r: ShareReport, ext: string) => `${fileStem(r.title, today())}.${ext}`
+  const name = (r: ShareReport, ext: string) => `${reportStem(idx.data.company, r, today())}.${ext}`
   const make: Record<ExportFormat, () => void> = {
     excel: () => { const r = withTables(); if (!r) return; const n = name(r, 'xlsx'); downloadBytes(n, reportXlsx(r)); toast('ok', `Exported ${n}.`) },
     pdf: () => { toast('info', 'Choose "Save as PDF" as the printer to save it as a PDF.'); setTimeout(() => window.print(), 150) },
@@ -74,6 +74,13 @@ export function useOwnWhatsApp(open: (() => void) | null) {
   useLayoutEffect(() => { fn.current = open })
   const on = !!open
   useLayoutEffect(() => { if (!on) return; const f = () => fn.current?.(); ownWa = f; emit(); return () => { if (ownWa === f) { ownWa = null; emit() } } }, [on])
+}
+
+/* A page about one customer or supplier (a statement of account): its files say whose they are (2 Jan). */
+let pageParty = ''
+export const partyOnPage = () => pageParty
+export function usePartyOnPage(name = '') {
+  useLayoutEffect(() => { pageParty = name; return () => { if (pageParty === name) pageParty = '' } }, [name])
 }
 
 /* A report page that shows no report yet (the report builder's first page): there is nothing to export or send, so the bar hides both buttons. */

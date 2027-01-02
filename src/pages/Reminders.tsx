@@ -15,6 +15,7 @@ import { addDays, fmtAED, fmtDate, today } from '../lib/util'
 import { WhatsAppLinkWithPdf, WhatsAppSend } from '../components/WhatsApp'
 import { draftForReminder, type WaDraft } from '../lib/whatsapp'
 import { FrozenList } from '../drawers/PartyRating'
+import { docFile } from '../lib/fileName'
 
 const tone = (l: ReminderLevel) => (l === 1 ? 'blue' : l === 2 ? 'amber' : 'red') as 'blue' | 'amber' | 'red'
 
@@ -77,8 +78,8 @@ function DemoRemindersPage() {
           </div>
           <div className="inline-form">
             {channel === 'Email' ? <a className="btn" href={letter.mailto} data-testid="rem-open-email"><Mail size={16} /> Open email draft</a>
-              : channel === 'WhatsApp' ? <>{d.whatsapp && <Btn variant="primary" icon={<MessageCircle size={16} />} disabled={busy || !sel.due} onClick={() => setWa({ ...draftForReminder(d, sel.customer.id, sel.next!, sel.invoices.map(x => x.inv.no), sel.amount, addDays(t, 7)), attachment: `Reminder-${sel.customer.code}-${t}.pdf` })} data-testid="rem-wa-send">Send on WhatsApp and record</Btn>}
-                <WhatsAppLinkWithPdf key={`${sel.customer.id}-${sel.next}`} href={letter.whatsapp} pdf={() => printedHtml(printLetter)} name={`Reminder-${sel.customer.code}-${t}.pdf`} testid="rem-open-wa"><MessageCircle size={16} /> Open in WhatsApp</WhatsAppLinkWithPdf></>
+              : channel === 'WhatsApp' ? <>{d.whatsapp && <Btn variant="primary" icon={<MessageCircle size={16} />} disabled={busy || !sel.due} onClick={() => setWa({ ...draftForReminder(d, sel.customer.id, sel.next!, sel.invoices.map(x => x.inv.no), sel.amount, addDays(t, 7)), attachment: `${docFile(d.company, { no: `Reminder-${sel.customer.code}-${t}`, party: sel.customer.name })}.pdf` })} data-testid="rem-wa-send">Send on WhatsApp and record</Btn>}
+                <WhatsAppLinkWithPdf key={`${sel.customer.id}-${sel.next}`} href={letter.whatsapp} pdf={() => printedHtml(printLetter)} name={`${docFile(d.company, { no: `Reminder-${sel.customer.code}-${t}`, party: sel.customer.name })}.pdf`} testid="rem-open-wa"><MessageCircle size={16} /> Open in WhatsApp</WhatsAppLinkWithPdf></>
               : <Btn icon={<Eye size={16} />} onClick={printLetter} data-testid="rem-print">Preview letter</Btn>}
             <Btn variant="primary" icon={<Send size={16} />} disabled={busy || !sel.due} onClick={record} data-testid="rem-send">Record as sent</Btn>
             <span className="small muted">Send it first, then record it, so the next step and the history are right.</span>

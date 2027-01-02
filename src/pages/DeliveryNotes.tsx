@@ -27,6 +27,7 @@ import { ServerPostings, SOInvoiceEdit, type InvEditForm } from '../drawers/AnyS
 import { fmtDate, fmtQty } from '../lib/util'
 import { whInScope } from '../lib/engine'
 import { t, tCount } from '../lib/i18n'
+import { docFile } from '../lib/fileName'
 
 /* Report step 2 (20 Dec): Sales › Delivery Notes, every delivery note on one list, and its own side panel with what
    each line delivered against its order (ordered, delivered so far, left). Delivering itself stays where it was: the
@@ -131,7 +132,7 @@ export function DNView({ id }: { id: string }) {
       footer={<Actions>{mayInvoice && !inv && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} onClick={createInvoice} data-testid="dn-invoice">{t('Create invoice')}</Btn>}<Btn icon={<Eye size={16} />} onClick={print} data-testid="dn-print">Preview / PDF</Btn>
         {/* BR-108 (20 Dec): Email with the delivery note's PDF */}
         <EmailButton testid="dn-email" vars={() => { const c = idx.customers.get(d.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: d.docNo, date: fmtDate(d.date), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={{ type: 'delivery_note', id: d.id }}
-          draft={() => { const c = idx.customers.get(d.customerId); return { to: c?.email ?? '', subject: `Delivery note ${d.docNo}`, attachment: `${d.docNo}.pdf`,
+          draft={() => { const c = idx.customers.get(d.customerId); return { to: c?.email ?? '', subject: `Delivery note ${d.docNo}`, attachment: `${docFile(idx.data.company, { no: d.docNo, party: c?.name, type: 'Delivery Note', date: d.date })}.pdf`,
             body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached delivery note ${d.docNo} dated ${fmtDate(d.date)} for the goods sent from ${d.whName}.\n\nKind regards,\n${idx.data.company.name}` } }} />
         <DocWhatsApp testid="dn-wa" print={print} doc={() => ({ label: 'Delivery note', no: d.docNo, docId: d.id, date: fmtDate(d.date), customerId: d.customerId })} /></Actions>}>
       <DraftsFrom rows={waiting} />

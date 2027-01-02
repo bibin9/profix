@@ -13,6 +13,7 @@ import { samplePaper } from '../lib/samplePaper'
 import { loadTemplateFonts } from '../lib/fonts'
 import { askedTemplate, forgetAsked } from '../lib/templateAsk'
 import { printTemplateGoneOnServer, printTemplateOnServer, printTemplateUseOnServer } from '../lib/server'
+import { FileNames } from './FileNames'
 import './printTemplates.css'
 
 const TemplateDesigner = lazy(() => import('./TemplateDesigner').then(m => ({ default: m.TemplateDesigner })))
@@ -87,6 +88,7 @@ export function PrintTemplatesPage() {
           <select value={templateFor(c, k)?.id ?? ''} disabled={!admin || busy} aria-labelledby={`tp-l-${k}`} onChange={e => T.assign([k], e.target.value, said(e.target.value, [k]))} data-testid={`tp-use-${k}`}>{options}</select>
           <button type="button" className="icon-btn" title={tx('Preview')} aria-label={tf('Preview {name}', { name: tx(name) })} onClick={() => setLook(k)} data-testid={`tp-look-${k}`}><Eye size={16} /></button></div>)}</div>)}</div>
     </Section>
+    <FileNames />
     {look && shown && <Modal title={tx(kindName(look))} onClose={() => setLook(null)} testid="tp-look" actions={<Btn onClick={() => setLook(null)}>Close</Btn>}><p className="small muted">{tx('A sample with made-up amounts. Your own name, logo and details are real.')}</p><div className="tp-look"><PaperSheet paper={shown.paper} s={shown.s} /></div></Modal>}
     {make && <NewTemplate from={make.from} onClose={() => setMake(null)} onMade={id => { setMake(null); setOpen(id) }} />}
     {drop && <Modal ask title={tf('Delete {name}?', { name: drop.name })} onClose={() => setDrop(null)} testid="tp-delete" actions={<>

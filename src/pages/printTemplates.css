@@ -55,3 +55,12 @@ button.tp-mini { cursor: pointer; } button.tp-mini:disabled { cursor: default; }
   .tp-groups, .tp-pick .tp-groups { grid-template-columns: minmax(0, 1fr); } .tp-use { grid-template-columns: minmax(0, 1fr) minmax(0, 46%) auto; } .tp-use select { min-height: 40px; } .tp-use .icon-btn { padding: 10px 6px; }
   .tp-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .tp-preset .tp-mini { height: 160px; }
 }
+/* 2 Jan: what the files are called */
+.fn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 36px; margin: 10px 0; }
+.fn-parts { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.fn-parts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; border-top: 1px solid var(--line-2); } .fn-parts li:first-child { border-top: 0; }
+.fn-parts .check { min-width: 0; } .fn-move { display: flex; gap: 4px; flex: none; }
+.fn-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; } .fn-side select { max-width: 260px; }
+.fn-example { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 8px; } .fn-example b { overflow-wrap: anywhere; text-align: start; }
+.fn-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 760px) { .fn { grid-template-columns: minmax(0, 1fr); } .fn-side select { max-width: none; width: 100%; } }

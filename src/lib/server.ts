@@ -1432,6 +1432,8 @@ type SPrintTemplates = { paperTemplates: import('./paperTemplate').PaperTemplate
 export const printTemplateOnServer = (t: import('./paperTemplate').PaperTemplate, use: string[] = []) => api<SPrintTemplates>('PUT', `/company/print-templates/${encodeURIComponent(t.id)}`, { name: t.name, rev: t.rev ?? 0, accent: t.accent, arabic: t.arabic, message: t.message, layout: t.layout, use })
 export const printTemplateGoneOnServer = (id: string) => api<SPrintTemplates>('DELETE', `/company/print-templates/${encodeURIComponent(id)}`)
 export const printTemplateUseOnServer = (use: Record<string, string>) => api<SPrintTemplates>('PUT', '/company/print-template-use', { use })
+/** What saved documents' files are called, for the whole company (settings right). */
+export const fileNamingOnServer = (n: import('./fileName').FileNaming) => api<{ fileNaming: import('./fileName').FileNaming }>('PUT', '/company/file-naming', n)
 export const paperOnServer = (s: import('./customerPaper').PaperSettings) => api<{ paper: import('./customerPaper').PaperSettings }>('PUT', '/company/paper', s)
 export const batchTrackingOnServer = (on: boolean) => api('PUT', '/settings/batches', { batchTracking: on })
 /** A customer's or supplier's opening balance on the go-live date: an open opening invoice or bill. */

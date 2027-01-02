@@ -47,6 +47,7 @@ import { round2 } from '../lib/util'
 import { RecordDetails } from '../components/RecordDetails'
 import { frozen } from '../lib/freeze'
 import { FrozenBanner } from './PartyRating'
+import { docFile } from '../lib/fileName'
 
 export const quoteStatus = (q: Quotation) => (quoteExpired(q) ? 'Expired' : q.status)
 /** Client list 23 Dec (QT-01): Pending Approval, Approved, Rejected or Expired (lib/quoteStatus.ts). */
@@ -362,7 +363,7 @@ export function QuoteView({ id }: { id: string }) {
         {/* CRM stage 1: a new version of one the customer has, or that expired; the old one stays readable */}
         {(server ? may('revise') : canReviseQuote(q)) && <Btn perm={['sales', 'create']} icon={<CopyPlus size={15} />} disabled={busy} onClick={revise} data-testid="quote-revise" title={tx('Makes a new version to send. This one stays readable but can no longer be accepted.')}>Revise</Btn>}
         {live && may('send') && <EmailButton perm={['sales', 'create']} testid="quote-email" vars={() => ({ party: cust?.name ?? '', contact: cust?.contact ?? '', docNo: q.no, date: fmtDate(q.date), amount: fmtAED(total), dueDate: fmtDate(q.validUntil), company: idx.data.company.name, user: user.name })} pdf={pdf} onSent={to => markSent('email', to)} doc={server ? { type: 'quotation', id: q.id } : undefined}
-          draft={() => ({ to: cust?.email ?? '', subject: `Quotation ${q.no}`, attachment: `${q.no}.pdf`,
+          draft={() => ({ to: cust?.email ?? '', subject: `Quotation ${q.no}`, attachment: `${docFile(idx.data.company, { no: q.no, party: cust?.name, type: 'Quotation', date: q.date })}.pdf`,
             body: `Dear ${cust?.name ?? 'customer'},\n\nPlease find attached our quotation ${q.no} for ${fmtAED(total)}, valid until ${fmtDate(q.validUntil)}.\n\nKind regards,\n${user.name}` })} />}
         {live && may('send') && <WhatsAppButton perm={['sales', 'create']} testid="quote-wa" draft={() => draftForQuote(idx.data, q.id, total)} pdf={pdf} onSent={m => markSent('whatsapp', m.to ?? '')} />}
         {server && st === 'Ready to send' && may('send') && <span className="inline-pick"><select value={via} onChange={ev => setVia(ev.target.value as typeof via)} aria-label={tx('Sent how')} data-testid="quote-sent-via">

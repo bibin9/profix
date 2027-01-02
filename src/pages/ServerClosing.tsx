@@ -31,6 +31,8 @@ import { Kpi } from '../components/Kpi'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, letterDate, today } from '../lib/util'
 import { WrapSelect } from '../components/MasterSelect'
 import { FrozenList } from '../drawers/PartyRating'
+import { docFile } from '../lib/fileName'
+import { usePartyOnPage } from '../lib/exportActions'
 
 /* Functionality list item 4 on the server: statements of account and monthly ageing read from the server's books,
    payment reminders and period close save there. The screens keep the demo's layout and test ids; each action
@@ -78,6 +80,7 @@ export function ServerStatementsPage() {
   const [wa, setWa] = useState(false)
   const mayWa = !!st && can('finance', 'export') && parties.some(c => c.id === cur)
   useOwnWhatsApp(mayWa ? () => setWa(true) : null)
+  usePartyOnPage(st?.party.name)
   // 26 Dec: one WhatsApp button. The one beside Export above the page sends this statement; without that bar the page has its own
   const bar = useExcelBar()
   const waDraft = () => draftForPartyStatement(idx.data, kind, cur, from, to, n(st!.closing)), waPdf = () => printedHtml(view === 'currency' ? printCur : print)
@@ -178,7 +181,9 @@ export function ServerRemindersPage() {
   const sel = rows.find(r => r.customerId === pick)
   const letter = sel?.next ? reminderText(d, sel.customerId, sel.next as ReminderLevel, sel.invoices.map(x => ({ inv: { no: x.docNo, dueDate: x.due } as Invoice, days: x.days, balance: n(x.balance) })), t) : null
   const canPost = can('finance', 'post')
-  const printLetter = () => { if (sel && letter) printView(d, letterView({ kind: 'reminder', title: ['Payment Reminder', 'تذكير بالدفع'], no: levelName(sel.next as ReminderLevel), date: t, customerId: sel.customerId, subject: letter.subject, body: letter.body, amount: fmtAED(n(sel.amount)), file: `Reminder-${sel.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${t}` })) }
+  // the customer's code, as the name itself is added to every file
+  const remNo = sel ? `Reminder-${d.customers.find(c => c.id === sel.customerId)?.code ?? sel.customerId}-${t}` : '', remFile = `${docFile(d.company, { no: remNo, party: sel?.name })}.pdf`
+  const printLetter = () => { if (sel && letter) printView(d, letterView({ kind: 'reminder', title: ['Payment Reminder', 'تذكير بالدفع'], no: levelName(sel.next as ReminderLevel), date: t, customerId: sel.customerId, subject: letter.subject, body: letter.body, amount: fmtAED(n(sel.amount)), file: remNo })) }
   const record = () => { if (sel?.next) { const fin = stop && sel.next === 3
     void serverAct(() => sendReminderOnServer(sel.customerId, channel, fin), r => `${levelName(r.level as ReminderLevel)} ${r.docNo} recorded for ${r.name}.${fin ? ' The account is on stop.' : ''}`).then(r => { if (r) { setPick(null); setStop(false) } }) } }
   const sendAll = () => void serverAct(() => sendDueRemindersOnServer('Email'), r => `${r.sent.length} reminder${r.sent.length === 1 ? '' : 's'} recorded as emailed.`)
@@ -207,8 +212,8 @@ export function ServerRemindersPage() {
           <div className="inline-form">
             {channel === 'Email' ? <a className="btn" href={letter.mailto} data-testid="rem-open-email"><Mail size={16} /> {tr('Open email draft')}</a>
               : channel === 'WhatsApp' ? <><Btn variant="primary" icon={<MessageCircle size={16} />} disabled={busy || !sel.due} data-testid="rem-wa-send"
-                  onClick={() => setWa({ draft: { ...draftForReminder(d, sel.customerId, sel.next as ReminderLevel, sel.invoices.map(x => x.docNo), n(sel.amount), addDays(t, 7)), attachment: `Reminder-${sel.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${t}.pdf` }, pdf: () => printedHtml(printLetter), stop: stop && sel.next === 3 })}>Send on WhatsApp and record</Btn>
-                <WhatsAppLinkWithPdf key={`${sel.customerId}-${sel.next}`} href={letter.whatsapp} pdf={() => printedHtml(printLetter)} name={`Reminder-${sel.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${t}.pdf`} testid="rem-open-wa">Open in WhatsApp</WhatsAppLinkWithPdf></>
+                  onClick={() => setWa({ draft: { ...draftForReminder(d, sel.customerId, sel.next as ReminderLevel, sel.invoices.map(x => x.docNo), n(sel.amount), addDays(t, 7)), attachment: remFile }, pdf: () => printedHtml(printLetter), stop: stop && sel.next === 3 })}>Send on WhatsApp and record</Btn>
+                <WhatsAppLinkWithPdf key={`${sel.customerId}-${sel.next}`} href={letter.whatsapp} pdf={() => printedHtml(printLetter)} name={remFile} testid="rem-open-wa">Open in WhatsApp</WhatsAppLinkWithPdf></>
               : <Btn icon={<Eye size={16} />} onClick={printLetter} data-testid="rem-print">Preview letter</Btn>}
             <Btn variant={channel === 'WhatsApp' ? undefined : 'primary'} icon={<Send size={16} />} disabled={busy} onClick={record} data-testid="rem-send">Record as sent</Btn>
             <span className="small muted">{channel === 'WhatsApp' ? tr('Send on WhatsApp and record does both in one step. If you already sent it some other way, record it here.') : 'Send it first, then record it, so the next step and the history are right.'}</span>

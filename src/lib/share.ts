@@ -6,9 +6,10 @@ import { writeSheet, type XCell, type XRow } from './xlsx'
 import { csvEscape } from './util'
 import { logoTag } from './letterhead'
 import { fitted, forPage, isBand, leadOf, onPaper } from './reportFit'
+import { docFile } from './fileName'
 
 export interface ShareTable { caption: string; /** a summary under the list, not counted in its rows */ aside?: boolean; header: string[]; rows: { cells: string[]; bold?: boolean; /** what a quantity is in cartons and boxes, by column: under the number on the page, never in it */ packs?: Record<number, string>; /** by column, a list of documents as the page shows it: "DN-2026-00004 +1 more"; the cell keeps them all */ short?: Record<number, string> }[] }
-export interface ShareReport { title: string; /** the name in Arabic beside it, as the company's own papers have it */ titleAr?: string; /** lines under the tables on the page */ notes?: string[]; subtitle: string; company: string; /** the company's logo, on the page and PDF */ logo?: string; tables: ShareTable[] }
+export interface ShareReport { title: string; /** the one customer or supplier it is about: in the file's name */ party?: string; /** the name in Arabic beside it, as the company's own papers have it */ titleAr?: string; /** lines under the tables on the page */ notes?: string[]; subtitle: string; company: string; /** the company's logo, on the page and PDF */ logo?: string; tables: ShareTable[] }
 
 /** "AED 1,234.50", "-1,200", "(350.00)", "12 PCS" → a number; "36.3%", dates, names and dashes stay text. */
 export function parseCell(s: string): XCell {
@@ -51,6 +52,8 @@ export function whatsAppLink(text: string, phone?: string) {
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`
 }
 /** An Arabic title has no letters a file name keeps: it is then report-2026-12-30. */
+/** A report's file name: one about a single customer or supplier says whose it is, in the company's own order (2 Jan). */
+export const reportStem = (c: Parameters<typeof docFile>[0], r: Pick<ShareReport, 'title' | 'party'>, date: string) => r.party ? docFile(c, { no: fileStem(r.title, date), party: r.party }) : fileStem(r.title, date)
 export const fileStem = (title: string, date: string) => `${title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'report'}-${date}`
 
 /** Read the report from the screen: every visible table in the page (not the menus or a side panel). */

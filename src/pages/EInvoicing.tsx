@@ -12,6 +12,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, EmptyState, DocStepper, KV } from '../components/ui'
 import { cx, downloadText, fmtAED, fmtDate } from '../lib/util'
+import { docFile } from '../lib/fileName'
 
 const TONE: Record<string, 'green' | 'blue' | 'amber' | 'red' | 'neutral'> = { Reported: 'green', Delivered: 'blue', Submitted: 'amber', Rejected: 'red', 'Not sent': 'neutral' }
 export const EStatusBadge = ({ status }: { status: string }) => <Badge tone={TONE[status] ?? 'neutral'}>{status === 'Reported' ? 'Reported to FTA' : status === 'Submitted' ? 'With the ASP' : status}</Badge>
@@ -61,7 +62,7 @@ function EDocDetail({ e, kind, docId }: { e?: EDoc; kind: 'invoice' | 'credit-no
         {(!e || e.status === 'Rejected') && <Btn perm={['finance', 'post']} variant="primary" icon={<Send size={15} />} disabled={!d.einvoice} onClick={() => act(dd => { sendEDoc(dd, kind, docId, user.id) }, () => 'Sent to the ASP.')} data-testid="einv-send">{e ? 'Send again' : 'Send e-invoice'}</Btn>}
         {e?.status === 'Rejected' && <Btn onClick={() => openDrawer({ kind: 'party-edit', type: 'customers', id: e.customerId })}>Open the customer</Btn>}
         <Btn icon={<FileCode2 size={15} />} onClick={() => setXml(x => !x)} data-testid="einv-xml-toggle">{xml ? 'Hide XML' : 'View PINT AE XML'}</Btn>
-        <Btn icon={<Download size={15} />} onClick={() => downloadText(`${payload.invoice_number}-pint-ae.xml`, doc, 'application/xml')}>Download XML</Btn>
+        <Btn icon={<Download size={15} />} onClick={() => downloadText(`${docFile(d.company, { no: `${payload.invoice_number}-pint-ae`, party: payload.buyer.name })}.xml`, doc, 'application/xml')}>Download XML</Btn>
       </div>
       {xml && <div className="api-res"><pre data-testid="einv-xml">{doc}</pre></div>}
     </div>

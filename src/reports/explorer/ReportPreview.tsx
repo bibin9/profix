@@ -7,7 +7,7 @@ import { isRtl, t, tAttr, tCount, tf } from '../../lib/i18n'
 import { downloadText, fmtDate, today } from '../../lib/util'
 import { downloadBytes } from '../../lib/xlsx'
 import { printHtml } from '../../lib/printDoc'
-import { fileStem, forPdf, reportCsv, whatsAppText, type ShareReport } from '../../lib/share'
+import { reportStem, forPdf, reportCsv, whatsAppText, type ShareReport } from '../../lib/share'
 import type { ExportFormat } from '../../lib/exportActions'
 import { Btn, Modal } from '../../components/ui'
 import type { WaReport } from '../../components/ReportShare'
@@ -17,7 +17,7 @@ import { isWide, paperHtml, paperXlsx, rowCount } from './paper'
 import { PDF_MAX, paperPdf } from './paperPdf'
 
 /** Prints a page; the browser's Save as PDF takes a report of any length. */
-const printPage = (html: string) => printHtml(html, 'report')
+const printPage = (html: string, file?: string) => printHtml(html, 'report', file)
 
 export function useSaveReport() {
   const { idx, toast, user } = useApp()
@@ -30,9 +30,9 @@ export function useSaveReport() {
   // Excel and CSV straight from the report have every column; from the preview, the columns of the page shown
   const save = async (f: ExportFormat, whole: ShareReport) => {
     const r = f === 'pdf' || f === 'html' ? fit(whole) : whole
-    const name = `${fileStem(r.title, today())}.${f === 'excel' ? 'xlsx' : f}`
+    const name = `${reportStem(company, r, today())}.${f === 'excel' ? 'xlsx' : f}`
     if (f === 'pdf') {
-      if (rowCount(r) > PDF_MAX) { toast('info', 'This report is long. Choose "Save as PDF" as the printer to save every row.'); printPage(page(r)); return }
+      if (rowCount(r) > PDF_MAX) { toast('info', 'This report is long. Choose "Save as PDF" as the printer to save every row.'); printPage(page(r), r.party && reportStem(company, r, today())); return }
       setBusy(true)
       try { downloadBytes(name, await paperPdf(page(r, true), r.title, pageOf), 'application/pdf') }
       catch { toast('err', 'The PDF could not be made. Use Print and choose Save as PDF.'); return }
@@ -45,7 +45,7 @@ export function useSaveReport() {
   }
   /** The report for WhatsApp: a short summary as the message, and the same PDF as Export makes. */
   const wa = (whole: ShareReport): WaReport => { const r = fit(whole); return { text: whatsAppText(r), r, html: page(forPdf(r), true), make: (html, title) => paperPdf(html, title, pageOf) } }
-  return { save, busy, page, wa, print: (r: ShareReport) => printPage(page(fit(r))) }
+  return { save, busy, page, wa, print: (r: ShareReport) => printPage(page(fit(r)), r.party && reportStem(company, r, today())) }
 }
 
 export function ReportPreview({ r: whole, formats, onWhatsApp, onClose }: { r: ShareReport; formats: ExportFormat[]; /** nothing for a role that may not export */ onWhatsApp?: (r: ShareReport) => void; onClose: () => void }) {

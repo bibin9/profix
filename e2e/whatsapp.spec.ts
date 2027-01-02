@@ -74,7 +74,7 @@ test('invoice on WhatsApp: popup on the invoice, sent with the PDF, delivered th
   await expect(page.getByTestId('wa-modal')).toBeVisible()
   await expect(page.getByTestId('wa-to')).toHaveValue('+971 50 418 2201')
   await expect(page.getByTestId('wa-text')).toContainText(no)
-  await expect(page.getByTestId('wa-attach')).toContainText(`${no}.pdf`)
+  await expect(page.getByTestId('wa-attach')).toContainText(new RegExp(`${no} - .+\\.pdf`))
   await expect(page.getByTestId('wa-optin-row')).toHaveCount(0)
   await shot(page, `243-invoice-whatsapp-popup-${info.project.name}`)
   await page.getByTestId('wa-send').click()

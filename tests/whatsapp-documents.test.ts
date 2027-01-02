@@ -16,10 +16,11 @@ test('any other document goes from the own WhatsApp, also while the company numb
   const d = D(), so = d.salesOrders[0]
   assert.equal(d.whatsapp!.mode, 'cloud')
   const w = draftForDocument(d, { label: 'Sales order', no: so.no, docId: so.id, date: '05 Dec 2026', customerId: so.customerId })
-  assert.equal(w.attachment, `${so.no}.pdf`)
+  const file = `${so.no} - ${d.customers.find(c => c.id === so.customerId)!.name}.pdf`
+  assert.equal(w.attachment, file)
   assert.match(w.text!, new RegExp(`^Dear .+, please find the sales order ${so.no} dated 05 Dec 2026\\. `))
   const m = sendWhatsApp(d, { draft: w, to: '+971 50 123 4567', text: w.text, pdf: true }, 'u1')
-  assert.deepEqual([m.via, m.status, m.label, m.attachment], ['manual', 'Opened in WhatsApp', 'Sales order', `${so.no}.pdf`])
+  assert.deepEqual([m.via, m.status, m.label, m.attachment], ['manual', 'Opened in WhatsApp', 'Sales order', file])
   assert.ok(d.audit.some(a => a.docNo === so.no && a.action === 'Sent on WhatsApp'))
 })
 
@@ -40,7 +41,7 @@ test('a supplier statement says what we owe them; a customer keeps the statement
   assert.equal(w.kind, 'document')
   assert.match(w.text!, /Balance owed to you: AED 1,234\.50/)
   assert.equal(w.party!.name, s.name)
-  assert.equal(w.attachment, `Statement-${s.code}-2026-12-28.pdf`)
+  assert.equal(w.attachment, `Statement-${s.code}-2026-12-28 - ${s.name.replace(/\.$/, '')}.pdf`)
   assert.equal(draftForPartyStatement(d, 'customer', c.id, '2026-01-01', '2026-12-28', 10).kind, 'statement')
 })
 
@@ -49,7 +50,7 @@ test('the viewer: an invoice keeps its own message, a quotation goes only while 
   const doc = (kind: 'tax-invoice' | 'quotation' | 'delivery-note' | 'enquiry', no: string, customerId: string): PaperView => ({ file: no, customerId, make: x => docPaper(x, { kind, no, date: '2026-12-01', customerId, lines: line, meta: [] }) })
   assert.equal(from(d, doc('tax-invoice', inv.no, inv.customerId))!.draft().kind, 'invoice')
   const dn = from(d, doc('delivery-note', 'DN-9', inv.customerId))!.draft()
-  assert.deepEqual([dn.kind, dn.label, dn.attachment], ['document', 'Delivery Note', 'DN-9.pdf'])
+  assert.deepEqual([dn.kind, dn.label, dn.attachment], ['document', 'Delivery Note', `DN-9 - ${d.customers.find(c => c.id === inv.customerId)!.name}.pdf`])
   assert.doesNotMatch(from(d, doc('enquiry', 'ENQ-9', inv.customerId))!.draft().text!, /AED/)
   const q = d.quotations[0]
   q.validUntil = '2099-12-31'
