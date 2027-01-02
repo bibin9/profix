@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useBackLayer } from '../lib/backLayer'
+import { smallS } from '../lib/brand'
 import { Download, FileCode2, Plus, Printer, SlidersHorizontal, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { markQuoteSentOnServer, paperOnServer, savePartyOnServer } from '../lib/server'
@@ -74,7 +75,7 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
     setMaking(as)
     try {
       if (as === 'pdf') downloadBytes(`${file}.pdf`, await htmlToPdf(html(), `${paper.title[0]} ${paper.no}`), 'application/pdf')
-      else downloadBytes(`${file}.html`, new TextEncoder().encode(await embeddedPictures(paperHtml(paper, s, await embeddedFonts(s.layout?.font)))), 'text/html')
+      else downloadBytes(`${file}.html`, new TextEncoder().encode(smallS(await embeddedPictures(paperHtml(paper, s, await embeddedFonts(s.layout?.font))))), 'text/html')
       toast('ok', tf('{file} is in your downloads.', { file: `${file}.${as}` }))
     } catch { toast('err', tx('The file could not be made on this device. Use Print, then Save as PDF.')) }
     finally { setMaking('') }

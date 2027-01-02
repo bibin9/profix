@@ -1,7 +1,7 @@
 // Printable documents (tax invoice, proforma, credit note, delivery note, statement of account) as a clean bilingual A4 page.
 import { itemFactsOf } from './itemFacts'
 import { itemPic } from './itemPic'
-import { PRINT_TAGLINE } from './brand'
+import { PRINT_TAGLINE, smallS } from './brand'
 import { isRich, richHtml } from './richText'
 import { compound, factorOf } from './units'
 // Printed through a hidden frame so it works offline and without pop-ups; "Save as PDF" in the print dialog gives the PDF.
@@ -257,7 +257,7 @@ export function printHtml(html: string, kind: string, file?: string) {
   f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
   f.setAttribute('data-testid', 'print-frame'); f.setAttribute('data-doc', kind)
   document.body.appendChild(f)
-  const w = f.contentWindow!; w.document.open(); w.document.write(html); w.document.close()
+  const w = f.contentWindow!; w.document.open(); w.document.write(smallS(html)); w.document.close()
   if (file) w.document.title = file
   const back = document.activeElement as HTMLElement | null
   // after the print dialog closes, focus returns to the screen, so the Tally keys (Esc, F-keys, Ctrl+A) keep working

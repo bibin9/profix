@@ -17,6 +17,7 @@ import '@fontsource/ibm-plex-sans/600.css'
 import '@fontsource/ibm-plex-sans/700.css'
 import '@fontsource/ibm-plex-sans/300-italic.css'
 import '@fontsource/ibm-plex-sans/600-italic.css'
+import './lib/fonts/brand/main.css'
 import './styles.css'
 import './components/fieldHelp.css'
 import './components/askHelp.css'
@@ -37,6 +38,7 @@ import { installStaleBuildReload } from './lib/staleBuild'
 import { installDialogLayer } from './lib/dialogLayer'
 import { installTabsA11y } from './lib/tabsA11y'
 import { installPlainTips } from './lib/plainTips'
+import { installBrandText } from './lib/brandText'
 import { installPwa } from './lib/pwa'
 import { installSpellCheck } from './lib/spellCheck'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
@@ -49,6 +51,7 @@ installDialogLayer()
 installTabsA11y()
 installSpellCheck()
 installPlainTips()
+installBrandText()
 installPwa(import.meta.env.PROD && import.meta.env.VITE_SERVER === '1')
 
 createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><App /></AppErrorBoundary><AppErrorBoundary quiet><SelectSearch /></AppErrorBoundary><AppErrorBoundary quiet><FieldHelpHost /></AppErrorBoundary></StrictMode>)

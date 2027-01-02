@@ -6,4 +6,5 @@ import '@fontsource/roboto/latin-600.css'
 import '@fontsource/roboto/latin-ext-600.css'
 import '@fontsource/roboto/latin-700.css'
 import '@fontsource/roboto/latin-ext-700.css'
+import './brand/roboto.css'
 export {}
