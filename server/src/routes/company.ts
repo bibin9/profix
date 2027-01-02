@@ -16,7 +16,7 @@ import { currencyName } from '../fx.js'
 import { creditRuleOf, publishSalesRules, readControls } from '../controls.js'
 import { ensureListValue } from '../lists.js'
 import { checkFields } from '../masterFields.js'
-import { printTemplateRoutes } from './printtemplates.js'
+import { ContactQr, printTemplateRoutes } from './printtemplates.js'
 
 /** A logo is a data URI of an image, or an https URL; anything else is refused, because a printed document
  *  goes outside the business and a src the browser fetches must be one the company chose. About 400 KB at most. */
@@ -223,7 +223,7 @@ export async function companyRoutes(app: FastifyInstance) {
   app.put('/company/paper', async req => {
     const p = me(req)
     requirePerm(p, 'settings', 'create')
-    const key = z.string().regex(/^[a-z-]{1,30}(:[a-z]{1,20})?$/)
+    const key = z.string().regex(/^[a-z-]{1,30}(:[a-z]{1,20})?$/), Spot = z.enum(['top', 'side', 'left', 'center', 'right', 'off'])
     const parsed = z.object({
       look: z.enum(['cards', 'band', 'letterhead', 'plain']),
       accent: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'The colour must be a hex code such as #0f5c63.'),
@@ -232,6 +232,8 @@ export async function companyRoutes(app: FastifyInstance) {
       pictures: z.array(z.string().regex(/^[a-z-]{2,30}$/)).max(60).optional(),
       ageing: z.array(z.number().int().min(1).max(3650)).min(1, 'Enter at least one ageing period.').max(10, 'Enter at most ten ageing periods.')
         .refine(a => a.every((n, i) => !i || n > a[i - 1]!), 'Each ageing period must end later than the one before it.'),
+      /** 2 Jan: where the company's address, phone, email and QR code stand on its documents; left out, under the company name and no code */
+      contact: z.object({ address: Spot, phone: Spot, email: Spot, qr: Spot, code: ContactQr }).strict().optional(),
     }).strict().safeParse(req.body)
     if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Check the document design.')
     const paper = { ...parsed.data, accent: parsed.data.accent.toLowerCase(), hide: [...new Set(parsed.data.hide)], hideCols: [...new Set(parsed.data.hideCols)], ...(parsed.data.pictures ? { pictures: [...new Set(parsed.data.pictures)] } : {}) }

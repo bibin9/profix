@@ -1,6 +1,6 @@
 // BR-36: the purchase order as the supplier receives it, on the same A4 letterhead as the sales documents. Printed
 // through the browser's print dialog, where "Save as PDF" gives the PDF. Sending it by email waits for a mail provider (D7).
-import { docColour } from './letterhead'
+import { docColour, letterfoot } from './letterhead'
 import { PRINT_TAGLINE } from './brand'
 import { footHtml, isRich, richHtml } from './richText'
 import { ITEM_DETAILS, STYLE, fact, factsPrint, header, esc, aed, dmy, itemNotes, paperParty, paperSeller, printHtml } from './printDoc'
@@ -99,7 +99,7 @@ export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): str
   <div class="note">Please quote ${esc(po.no)} on your delivery note and invoice. Deliver to ${esc(wh?.name)} by ${dmy(po.expected)}. Goods are received against this order; anything over the ordered quantity is not accepted.${notes ? `<br>${esc(notes)}` : ''}</div>
   ${c.printNotes?.trim() ? `<div class="note" data-print="notes">${isRich(c.printNotes) ? richHtml(c.printNotes.trim()) : esc(c.printNotes.trim()).replace(/\n/g, '<br>')}</div>` : ''}
   <div class="sig"><div>Prepared by</div><div>${c.signature && /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,|https:\/\/)/.test(c.signature) ? `<img class="sig-img" src="${esc(c.signature)}" alt="" data-print="signature"><br>` : ''}Authorised signatory</div></div>
-  <div class="foot">${footHtml(c.docFooter)} · Prepared in PROfixs${PRINT_TAGLINE}</div>
+  ${letterfoot(c)}<div class="foot">${footHtml(c.docFooter)} · Prepared in PROfixs${PRINT_TAGLINE}</div>
   </body></html>`
 }
 

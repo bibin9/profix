@@ -1802,6 +1802,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Add Your own text for anything else, such as delivery conditions. Put in from the document adds the number, the customer or the total to it.' },
       { do: 'Open the Page tab for the font, the text size, the colour, Arabic beside English, the logo height, the margins and blank space at the top for printed paper.' },
     ] },
+    { title: 'Place your contact details and QR code', clicks: [
+      { do: 'On the standard design: open any document, click Customise, and under Your contact details and QR code choose a place for the address, phone, email and contact QR code. Hide leaves one out.', see: 'The page changes as you choose.' },
+      { do: 'For the code, choose what it opens: your contact details to save on the phone, a WhatsApp chat, or your website or another link. The words under it can be your own.' },
+      { do: 'Click Save for everyone.', see: 'Every document on the standard design, and every printed report with your heading, follows it.' },
+      { do: 'On a template of your own: open it, use Add a part for Your address, Your phone, Your email or Contact QR code, drag each to its place and click Save template.', see: 'A detail with its own part leaves the Company details, so it prints once.' },
+    ] },
     { title: 'Choose the template for each document', clicks: [
       { do: 'Under Template for each document, choose a template beside the document. All documents sets them all at once.', see: 'It is saved straight away.' },
       { do: 'The eye beside it shows that document on its template.' },
@@ -1812,7 +1818,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Use the arrows to put the parts in order, and choose what stands between them.', see: 'The example shows the name as it will be.' },
       { do: 'Click Save.', see: 'Every document saved, printed to PDF, emailed or sent on WhatsApp from now on has that name.' },
     ] },
-  ], tips: ['For one document only, open it and click Customise: another template can be chosen there without changing anything for the others.', 'Copy makes a second template from the first, for example the same page with the logo on the other side.', 'A yellow note shows when a tax invoice would go out without something the UAE law asks for, such as the TRN.'],
+  ], tips: ['For one document only, open it and click Customise: another template can be chosen there without changing anything for the others.', 'Copy makes a second template from the first, for example the same page with the logo on the other side.', 'A yellow note shows when a tax invoice would go out without something the UAE law asks for, such as the TRN.', 'The contact QR code is yours and can be on any document. The QR code of a tax invoice, with the invoice figures, stays beside it.'],
   mistakes: ['Deleting a template that is in use: its documents go back to the standard design. Choose another template for them first.'] },
   'settings:custom-fields': { purpose: 'Add your own fields to customers, items, orders and more, without code.', steps: [
     { title: 'Add a field', clicks: [{ do: 'Choose the record type, then fill in Add a field: name, type, required or not, show in list. Click Add field.' }] },

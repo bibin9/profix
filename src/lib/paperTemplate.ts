@@ -4,6 +4,7 @@
    A document type without a template keeps the standard design of lib/customerPaper, exactly as before.
    This file is the data and the rules only: the page itself is drawn by lib/templatePage. */
 import { DEFAULT_PAPER, type PaperSettings } from './customerPaper'
+import { readCode, type ContactQr } from './companyContact'
 
 export const TEMPLATE_FONTS = [
   { id: 'plex', name: 'IBM Plex Sans', family: '"IBM Plex Sans"', face: 'IBM Plex Sans' },
@@ -23,7 +24,10 @@ export const BLOCKS = [
   ['logo', 'Company logo'], ['company', 'Company details'], ['title', 'Document title'], ['number', 'Document number'], ['party', 'Customer or supplier'], ['facts', 'Document details'],
   ['summary', 'Amount highlight'], ['figures', 'Account summary'], ['lines', 'Items table'], ['totals', 'Totals'], ['words', 'Amount in words'], ['qr', 'QR code'], ['aging', 'Ageing summary'],
   ['bank', 'Bank details'], ['message', 'Closing message'], ['terms', 'Notes and terms'], ['signature', 'Signatures'],
+  ['address', 'Your address'], ['phone', 'Your phone'], ['email', 'Your email'], ['contactqr', 'Contact QR code'],
 ] as const
+/** The company's contacts with a part of their own on the page (2 Jan): each then leaves the Company details, so it is printed once. */
+export const ownPart = (rows: Row[], field: string) => (field === 'address' || field === 'phone' || field === 'email') && !!whereIs(rows, field)
 export const OWN_MAX = 6
 export const blockName = (id: string) => BLOCKS.find(([k]) => k === id)?.[1] ?? (id.startsWith('text') ? 'Your own text' : 'Dividing line')
 export const isBlock = (id: string) => BLOCKS.some(([k]) => k === id) || /^(text|line)[1-6]$/.test(id)
@@ -52,6 +56,7 @@ export interface PaperLayout {
   /** the company's own words for a label: "title:quotation", "col:qty", "facts:Due date", "party:phone" */ labels: Record<string, string>
   /** column widths in mm; a column not here takes what it needs */ widths: Record<string, number>
   /** the company's own text blocks */ texts: Record<string, string>
+  /** what the contact QR code opens on this template; not set: as the company chose for its standard design */ qr?: ContactQr
 }
 export interface PaperTemplate { id: string; name: string; /** counts the saves, so two people do not overwrite each other */ rev?: number; accent: string; arabic: boolean; message: string; layout: PaperLayout }
 
@@ -79,7 +84,7 @@ export function readLayout(raw: Partial<PaperLayout> | undefined): PaperLayout {
   return { font: TEMPLATE_FONTS.some(f => f.id === x.font) ? x.font! : 'plex', size: clamp(x.size, 80, 130, 100), margin: clamp(x.margin, 6, 30, 14), top: clamp(x.top, 0, 90, 0), logo: clamp(x.logo, 6, 60, 18),
     table: TABLE_LOOKS.some(([k]) => k === x.table) ? x.table! : 'colour', rows, off: strings(x.off), offCols: strings(x.offCols), ...(typeof x.pictures === 'boolean' ? { pictures: x.pictures } : {}),
     order: Object.fromEntries(Object.entries(x.order ?? {}).map(([k, v]) => [k, strings(v)])), labels: words(x.labels),
-    widths: Object.fromEntries(Object.entries(x.widths ?? {}).filter(([, v]) => typeof v === 'number' && v >= 5 && v <= 150)), texts: words(x.texts) }
+    widths: Object.fromEntries(Object.entries(x.widths ?? {}).filter(([, v]) => typeof v === 'number' && v >= 5 && v <= 150)), texts: words(x.texts), ...(x.qr ? { qr: readCode(x.qr) } : {}) }
 }
 
 type WithTemplates = { paperTemplates?: PaperTemplate[]; paperUse?: Record<string, string> }
@@ -181,7 +186,7 @@ export function taxGaps(l: PaperLayout, kinds: string[]): string[] {
   if (!taxed.length) return []
   const on = (b: string) => !!whereIs(l.rows, b), off = (k: string) => l.off.includes(k), out: string[] = []
   // paper with the heading already printed on it carries the company's details itself
-  if (l.top < 20) for (const [k, name] of [['name', 'your company name'], ['address', 'your address'], ['trn', 'your TRN']]) if (!on('company') || off(`company:${k}`)) out.push(name)
+  if (l.top < 20) for (const [k, name] of [['name', 'your company name'], ['address', 'your address'], ['trn', 'your TRN']]) if (!(ownPart(l.rows, k) || on('company') && !off(`company:${k}`))) out.push(name)
   if (!on('title')) out.push('the title "Tax Invoice"')
   else for (const k of taxed) { const w = l.labels[`title:${k}`]; if (w?.trim() && !(/tax/i.test(w) && (k === 'tax-invoice' ? /invoice/i : /credit/i).test(w))) out.push(k === 'tax-invoice' ? 'the words "Tax Invoice" in the title' : 'the words "Tax Credit Note" in the title') }
   if (!on('number')) out.push('the document number')

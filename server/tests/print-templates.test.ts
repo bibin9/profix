@@ -66,3 +66,11 @@ test('a company keeps up to 30 templates', async () => {
   await fails(req('PUT', url('t-n99'), OWN, body('One more')), 400, /up to 30/)
   await ok(req('PUT', url('t-n29'), OWN, body('N 29 again', 1)))
 })
+
+test('2 Jan: the address, phone, email and contact QR code are parts of a template, with what the code opens', async () => {
+  // room for one more, as the test before this filled the company's thirty
+  const first = (await ok(req('GET', '/api/company', OWN))).features.paperTemplates[0].id; await ok(req('DELETE', url(first), OWN))
+  const l = PRESETS[0]!.layout(), rows = [...l.rows, { cells: [{ w: 1, items: [{ id: 'address' }, { id: 'phone' }, { id: 'email' }, { id: 'contactqr', size: 150 }] }] }], qr = { opens: 'link', to: 'https://pay.example', words: 'Pay here' }
+  const r = await ok(req('PUT', url('t-contact'), OWN, body('Contacts', 0, { layout: { ...l, rows, qr } }))); assert.deepEqual(r.paperTemplates.find((t: any) => t.id === 't-contact').layout.qr, qr)
+  await fails(req('PUT', url('t-contact'), OWN, body('Contacts', 1, { layout: { ...l, rows, qr: { ...qr, opens: 'x' } } })), 400)
+})

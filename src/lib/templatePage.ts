@@ -2,7 +2,8 @@
    the company's own blocks. It is one self-contained string, like the standard design of lib/customerPaper, so the preview, the
    PDF, the HTML file, the email, WhatsApp and the print are all this one page. */
 import { IMAGE, escHtml as esc, inkOn, picturesPart, washOf, type Paper, type PaperSettings, type PaperTable } from './customerPaper'
-import { TEMPLATE_FONTS, arrange, mayHide, type Block, type PaperLayout } from './paperTemplate'
+import { contactQr } from './companyContact'
+import { TEMPLATE_FONTS, arrange, mayHide, ownPart, type Block, type PaperLayout } from './paperTemplate'
 import { footHtml, isRich, richHtml } from './richText'
 
 /** The standard sheet with every type size made to follow the template's own size, and the template's rules after it. */
@@ -35,6 +36,7 @@ export function templateCss(s: PaperSettings, l: PaperLayout, standard: string):
 .pt-b .pp-h:first-child{margin-top:0!important}.pt-b .pp-figs{margin:0}.pt-b .pp-age{padding:0}.pt-b .pp-letter{padding:0}.pt-lines .pp-h:not(:first-child){margin-top:5mm!important}
 .pt-b .pp-tot{display:inline-block;text-align:left;width:80mm;max-width:100%}.pt-b h2.pt-h{font-weight:600;margin-bottom:1mm}
 .pt-qr svg{display:inline-block;width:25mm;height:25mm}
+.pt-contactqr .cq{display:inline-block;max-width:100%;width:calc(27mm*var(--q,1));background:#fff;color:#14201f}.pt-contactqr .cq svg{width:100%;height:auto}.pt-band .cq figcaption{color:#14201f}
 .pt-b .pp-sign{padding-top:10mm;gap:12mm}
 .tpl th{${head ? 'background:var(--a);color:var(--on);border:0;vertical-align:middle;padding:2.4mm' : 'padding:2.2mm 2mm'}}${head ? '.tpl th [dir=rtl]{color:inherit}.pp.tpl th:first-child,.pp.tpl td:first-child{padding-left:3mm}.pp.tpl th:last-child,.pp.tpl td:last-child{padding-right:3mm}' : ''}
 ${l.table === 'stripes' ? `.tpl tbody tr:nth-child(even) td{background:${washOf(s.accent, 0.06)}}.pp.tpl td{border:0}.pp.tpl table{border-bottom:.3mm solid var(--a)}` : ''}${l.table === 'grid' ? '.pp.tpl :is(th,td){border:.25mm solid #8b9796;padding:1.5mm 2mm}.pp.tpl th{background:var(--wash2)}.pp.tpl :is(th,td):first-child{padding-left:2mm}.pp.tpl :is(th,td):last-child{padding-right:2mm}' : ''}
@@ -67,7 +69,7 @@ export function templateBody(p: Paper, s: PaperSettings, l: PaperLayout, ids = f
   const inWords = ownWords(p)
   const draw: Record<string, (b: Block) => string> = {
     logo: () => co.logo && IMAGE.test(co.logo) ? `<img src="${esc(co.logo)}" alt="">` : '',
-    company: () => arrange(COMPANY_FIELDS, l.order.company, f => f[0]).filter(([k]) => field(`company:${k}`) && (co as Record<string, unknown>)[k]).map(([k]) => { const v = esc((co as Record<string, unknown>)[k]), label = name(`company:${k}`, k === 'trn' ? 'TRN' : '')
+    company: () => arrange(COMPANY_FIELDS, l.order.company, f => f[0]).filter(([k]) => field(`company:${k}`) && !ownPart(l.rows, k) && (co as Record<string, unknown>)[k]).map(([k]) => { const v = esc((co as Record<string, unknown>)[k]), label = name(`company:${k}`, k === 'trn' ? 'TRN' : '')
       return k === 'name' ? `<b>${v}</b>` : `<p>${label ? `${esc(label)} ` : ''}${v}</p>` }).join(''),
     title: () => `<h1>${esc(name(`title:${p.kind}`, p.title[0]))}${ar(p.title[1])}</h1>${p.period ? `<p>${esc(p.period)}</p>` : ''}`,
     number: () => `${l.labels.number?.trim() ? `<span class="pp-lab">${esc(l.labels.number)}</span> ` : ''}<b>${esc(p.no)}</b>`,
@@ -80,6 +82,8 @@ export function templateBody(p: Paper, s: PaperSettings, l: PaperLayout, ids = f
     totals: () => p.totals.length ? `<dl class="pp-tot">${p.totals.map(t => `<div${t.strong ? ' class="strong"' : ''}><dt>${esc(name(`totals:${t.label}`, t.label))}${ar(t.ar)}</dt><dd><span${id(t.id)}>${esc(t.value)}</span>${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</dd></div>`).join('')}</dl>` : '',
     words: () => p.words ? `<p class="pp-lab">${esc(name('words', 'Amount in words'))}</p><p>${esc(p.words)}</p>` : '',
     qr: () => p.qr ? `<div data-qr="${esc(p.qr.text)}">${p.qr.svg}</div>` : '',
+    address: () => co.address ? `<p>${esc(co.address)}</p>` : '', phone: () => co.phone ? `<p>${esc(co.phone)}</p>` : '', email: () => co.email ? `<p>${esc(co.email)}</p>` : '',
+    contactqr: () => contactQr(co, l.qr ?? s.contact.code),
     aging: () => p.aging ? `<section class="pp-age"${id('st-aging')}>${h('Outstanding ageing', p.agingNote)}<div class="pp-bar">${p.aging.filter(x => x.share > 0).map(x => `<i style="flex:${x.share}"${x.late ? ' class="late"' : ''}></i>`).join('')}</div><div class="pp-ages" style="grid-template-columns:repeat(${p.aging.length > 6 ? Math.ceil(p.aging.length / 2) : p.aging.length},1fr)">${p.aging.map(x => `<div${x.late && x.share > 0 ? ' class="late"' : ''}><span class="pp-lab">${esc(x.label)}${ar(x.ar)}</span><b>${esc(x.value)}</b></div>`).join('')}</div></section>` : '',
     bank: () => words(name('bank', p.aging || p.letter ? 'Payment instructions' : 'Bank details'), co.bank, 'bank', false),
     message: () => words(name('message', 'Please note'), (p.office ? '' : s.message.trim()) || p.message, 'message', !p.office && !!s.message.trim()),
@@ -93,7 +97,7 @@ export function templateBody(p: Paper, s: PaperSettings, l: PaperLayout, ids = f
     // the fields in {brackets} are filled in after the text is made safe, so a customer's name can never be read as HTML
     const html = kind === 'line' ? '<hr>' : kind === 'text' ? fill(l.texts[b.id]?.trim() ? (isRich(l.texts[b.id]) ? `<div class="pp-rich">${richHtml(l.texts[b.id].trim())}</div>` : `<p class="pp-pre">${esc(l.texts[b.id].trim())}</p>`) : '', inWords) : draw[b.id]?.(b) ?? ''
     if (!html && !ids) return ''
-    const size = b.size && b.size !== 100 ? ` style="--k:${Math.round(l.size * Math.min(250, Math.max(50, b.size))) / 10000}"` : ''
+    const size = b.id === 'contactqr' ? ` style="--q:${Math.min(250, Math.max(80, b.size ?? 100)) / 100}"` : b.size && b.size !== 100 ? ` style="--k:${Math.round(l.size * Math.min(250, Math.max(50, b.size))) / 10000}"` : ''
     return `<div class="pt-b pt-${kind} ${b.align ?? 'left'}${b.look && b.look !== 'plain' && html ? ` ${b.look}` : ''}${html ? '' : ' pt-none'}"${ids ? ` data-b="${b.id}"` : ''}${size}>${html}</div>`
   }
   // the items' pictures, above the row the signatures stand in, or last on a template without signatures
