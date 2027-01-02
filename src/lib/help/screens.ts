@@ -1560,6 +1560,14 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Choose Excel or CSV file, or paste the rows.', see: 'Each row shows New, Update, Skip or Error with the reason. Nothing is saved yet.' },
       { do: 'Fix the errors in your sheet (Download rows with errors gives you just those), or import the good rows now and the rest later. Click Import.', see: 'Records are added; opening stock and balances are posted on the go-live date against Opening Balance Equity. The import is in the Audit Log.' },
     ] },
+    { title: 'Import items with categories, packs and attributes in one sheet', clicks: [
+      { do: 'Choose Items and click Download template. Only the code, name and unit are needed for a new item; every other column may stay blank. What goes in each column explains them all.' },
+      { do: 'Type the category, the sub category and, if you use a third level, Sub category 2. Give up to three packs with what each holds, and which one you buy and sell in.' },
+      { do: 'For colour, size and the like, type the name in Attribute 1 name and this item\'s value beside it, up to four. A unit goes in brackets: Tip size (mm).' },
+      { do: 'For one product in several colours or sizes, type the same Product family on each of its rows.', see: 'The items become variants of that family, each with its own code, price and stock.' },
+      { do: 'Load the file. If it uses categories or attributes you do not have yet, click Add them to the lists.', see: 'They are added where the file places them, and the rows turn from Error to New.' },
+      { do: 'Click Import.', see: 'The items are saved with everything in the sheet. Importing the file again updates them and adds no item twice; a blank cell leaves what the item has. Clear Opening qty first: an opening quantity in the file is added to the stock again.' },
+    ] },
     { title: 'Move from Tally', clicks: [
       { do: 'In TallyPrime, press Alt+E and choose Masters. Press C and set Type of Master to All Masters, Export closing balance as opening balance to Yes, Closing balance as on to the day before you start here, and File Format to XML. Press Esc, then E.', see: 'Tally saves a file called Master.xml.' },
       { do: 'Here, click From Tally, then Choose the Tally XML file.', see: 'Step 2, Check, shows what the file holds. Customers and suppliers come with their open bills, ledgers under the same groups with their balances, and items with their units, batches and stock. Nothing is saved yet.' },
@@ -1570,7 +1578,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Import the Tally file with Masters only. Nothing is posted, so you can set up and train on your own lists.' },
       { do: 'On your start date, export from Tally again and import that file with Masters and balances.', see: 'Lists already here are kept as they are and are not added twice. The balances are posted once: a second file with balances from the same Tally company is refused.' },
     ] },
-  ], mistakes: ['Exporting from Tally without Export closing balance as opening balance: the file then holds the balances of the start of the year.', 'Importing customers with their balances twice: a customer that already has an opening balance is refused, so change it in Finance › Opening Balances instead.', 'Using a different go-live date for stock and for balances.', 'Old .xls files: save them as .xlsx or CSV first.'], flows: ['go-live'], terms: ['Opening balances', 'Opening stock'] },
+  ], mistakes: ['Exporting from Tally without Export closing balance as opening balance: the file then holds the balances of the start of the year.', 'Importing customers with their balances twice: a customer that already has an opening balance is refused, so change it in Finance › Opening Balances instead.', 'Using a different go-live date for stock and for balances.', 'Old .xls files: save them as .xlsx or CSV first.', 'Giving a service or a non-stock item a reorder level, batches or opening stock: only stock items have them.'], flows: ['go-live'], terms: ['Opening balances', 'Opening stock'] },
   'masters:home': { purpose: 'Master data is the set of lists every document picks from: items, customers, suppliers, employees, accounts, warehouses and the rest. Masters puts them all in one menu, so you set them up in one place. Each list only shows when your industry, edition and role use it.', steps: [
     { title: 'Set up a list', clicks: [
       { do: 'Click a card, such as Customers, to open the full list.', see: 'The list opens with its own search, filters and export.' },

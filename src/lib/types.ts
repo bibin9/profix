@@ -35,6 +35,8 @@ export interface Item {
   /** Item variants: a template (not stocked or sold itself) lists its attributes; each variant names its template and values. */
   hasVariants?: boolean; attributes?: { name: string; values: { value: string; code: string; priceDelta?: number }[] }[]
   variantOf?: string; attrs?: Record<string, string>
+  /** Server: the code of the product family it is a variant of. */
+  familySku?: string
   /** Shelf location for picking, such as A-02-1 (aisle, rack, level). Worked out from the category when blank. */
   bin?: string
   /** Customs tariff (HS) code and country of origin, printed on invoices and used for import and export paperwork. */

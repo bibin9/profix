@@ -65,7 +65,7 @@ test('items file: packs with barcodes come in, blanks and unnamed packs stay, mi
   assert.deepEqual(it().uoms, [{ uom: 'BOX', factor: 12, barcode: '880012', price: 60 }, { uom: 'CTN', factor: 144, barcode: '880144' }])
   applyRows(d, 'items', run({ sku: 'SOAP-1', pack1Unit: 'CTN', pack1Price: '600' }), o, 'u1')
   assert.deepEqual(it().uoms!.find(u => u.uom === 'CTN'), { uom: 'CTN', factor: 144, barcode: '880144', price: 600 }); assert.equal(it().uoms!.length, 2)
-  const back = exportRows(d, 'items').find(r => r[0] === 'SOAP-1')!; assert.equal(back.length, importDef('items').cols.length); assert.deepEqual(back.slice(-8), ['BOX', '12', '880012', '60', 'CTN', '144', '880144', '600'])
+  const back = exportRows(d, 'items').find(r => r[0] === 'SOAP-1')!; assert.equal(back.length, importDef('items').cols.length); assert.deepEqual(back.slice(19, 27), ['BOX', '12', '880012', '60', 'CTN', '144', '880144', '600'])
   const bad = (r: Record<string, string>) => run({ name: 'X', ...r })[0]!.errors.join(' ')
   assert.match(bad({ sku: 'B1', pack1Unit: 'BOX', pack1Holds: '6', pack1Barcode: '880144' }), /already used by another item/)
   assert.match(bad({ sku: 'B2', barcode: '880012' }), /already used by another item/)

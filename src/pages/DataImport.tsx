@@ -3,10 +3,11 @@ import { CheckCircle2, Download, FileSpreadsheet, Upload } from 'lucide-react'
 import { useApp, type Route } from '../lib/store'
 import { Badge, Btn, PageHeader, Section } from '../components/ui'
 import { applyRows, checkRows, defaultOptions, exportRows, importDef, IMPORT_DEFS, missingValues, mapColumns, parseDelimited, sampleRows, templateHeader, toRecords,
-  type CheckedRow, type ColumnMap, type ImportKind, type ImportOptions, type ImportRecord, type ImportResult } from '../lib/dataimport'
+  type CheckedRow, type ColumnMap, type ImportKind, type ImportOptions, type ImportRecord, type ImportResult, type MissingValue } from '../lib/dataimport'
 import { xlsxRows } from '../lib/bankformats'
-import { employeesForImport, importOnServer } from '../lib/importServer'
-import { listValueOnServer } from '../lib/server'
+import { addMissingOnServer, employeesForImport, familiesForImport, importOnServer } from '../lib/importServer'
+import type { FamilyHere } from '../lib/itemImport'
+import { useTaxCodes } from '../lib/taxCodes'
 import type { Employee } from '../lib/types'
 import { t as tx, tf, tAttr } from '../lib/i18n'
 import { TallyImport } from '../components/TallyImport'
@@ -41,6 +42,16 @@ export function DataImportPage() {
   )
 }
 
+/** What is missing, one line for each kind, and one for the attributes of each category. */
+const missingLines = (all: MissingValue[]): [string, string][] => {
+  const out = new Map<string, string[]>()
+  for (const m of all) {
+    const head = m.list === 'node' ? (m.path.length > 1 ? tx('Sub category') : tx('Category')) : m.list === 'attribute' ? `${tx('Attribute')} · ${m.path.join(' › ')}` : m.list === 'item_category' ? tx('Category') : m.list === 'item_group' ? tx('Stock group') : tx('City')
+    out.set(head, [...(out.get(head) ?? []), m.list === 'node' ? m.path.join(' › ') : m.list === 'attribute' && m.unit ? `${m.name} (${m.unit})` : m.name])
+  }
+  return [...out].map(([k, v]) => [k, v.join(', ')])
+}
+
 /* ---------------- one list from Excel or CSV ---------------- */
 function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKind) => void }) {
   const { data: books, act, user, can, toast, server, reload } = useApp()
@@ -54,7 +65,7 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
   const [fileName, setFileName] = useState('')
   const [paste, setPaste] = useState('')
   // BRD v1.3 BR-84: on the server a blank Category stays blank, as on the item form (Brand is optional too, 22 Dec)
-  const [o, setO] = useState<ImportOptions>(() => ({ ...defaultOptions(data), ...(server ? { catalogue: true } : {}) }))
+  const [opts, setO] = useState<ImportOptions>(() => ({ ...defaultOptions(data), ...(server ? { catalogue: true } : {}) }))
   const [show, setShow] = useState<'all' | 'error' | 'ok'>('all')
   const [done, setDone] = useState<ImportResult | null>(null)
   const [cols, setCols] = useState(false)
@@ -70,23 +81,32 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
   }
   const cm: ColumnMap | null = useMemo(() => (rows ? mapColumns(def, rows) : null), [rows, def])
   const recs: ImportRecord[] = useMemo(() => (rows && cm ? toRecords(rows, cm) : []), [rows, cm])
+  // server: the company's tax codes for the VAT column, and the product families the file names
+  const taxCodes = useTaxCodes()
+  const [fam, setFam] = useState<{ families: FamilyHere[]; familySkus: string[] } | null>(null)
+  const needsFam = server && kind === 'items' && recs.some(r => r.values.family || [1, 2, 3, 4].some(n => r.values[`attr${n}Value`]))
+  useEffect(() => {
+    setFam(null)
+    if (!needsFam) return
+    let on = true
+    familiesForImport(books, recs).then(f => { if (on) setFam(f) }, e => { if (on) toast('err', (e as Error).message) })
+    return () => { on = false }
+  }, [needsFam, books, recs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const reading = needsFam && !fam
+  const o = useMemo<ImportOptions>(() => ({ ...opts, ...(taxCodes ? { taxCodes: taxCodes.filter(t => t.active) } : {}), ...(fam ?? {}) }), [opts, taxCodes, fam])
   const checked: CheckedRow[] = useMemo(() => (recs.length ? checkRows(data, kind, recs, o) : []), [data, kind, recs, o])
   const n = { new: 0, update: 0, skip: 0, error: 0 }; for (const r of checked) n[r.status]++
   const ready = n.new + n.update
   // categories, groups and cities in the file that are not on the company's lists: added together from here
   const missing = useMemo(() => (server && recs.length ? missingValues(data, kind, recs) : []), [server, data, kind, recs])
-  const mayAdd = missing.every(m => data.lists?.defs.find(l => l.list === m.list)?.canCreate)
+  const mayAdd = missing.every(m => m.list === 'node' || m.list === 'attribute' ? data.catalogue?.canEdit : data.lists?.defs.find(l => l.list === m.list)?.canCreate)
   const addMissing = async () => {
     if (saving) return
     setSaving(true)
-    let left = ''
-    // categories first: a group is added under its category
-    for (const m of [...missing].sort((a, b) => a.list.localeCompare(b.list))) {
-      try { await listValueOnServer(m.list, m.parent ? { name: m.name, parent: m.parent } : { name: m.name }) } catch (e) { left ||= `${m.name}: ${(e as Error).message}` }
-    }
+    const { added, problem } = await addMissingOnServer(data, missing)
     await reload()
     setSaving(false)
-    if (left) toast('err', left); else toast('ok', tf('Added: {names}.', { names: missing.map(m => m.name).join(', ') }))
+    if (problem) toast('err', problem); else toast('ok', tf('Added: {names}.', { names: added.join(', ') }))
   }
   const run = () => {
     // the server build saves each record through the server (BRD v1.2 evaluation: import was refused there)
@@ -149,9 +169,9 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
         <Btn size="sm" disabled={!paste.trim()} onClick={() => load(parseDelimited(paste), 'Pasted rows')} data-testid="imp-paste-read">Read pasted rows</Btn>
       </details>
       <div className="toolbar slim imp-opts">
-        {def.matchBy && <label className="tf"><span>Records already here</span><select value={o.mode} onChange={e => setO({ ...o, mode: e.target.value as ImportOptions['mode'] })} data-testid="imp-mode"><option value="upsert">Update them from the file</option><option value="new-only">Leave them as they are</option></select></label>}
-        {def.posts && <label className="tf"><span>Go-live date</span><input type="date" value={o.date} onChange={e => setO({ ...o, date: e.target.value })} data-testid="imp-date" /></label>}
-        {(kind === 'items' || kind === 'opening-stock') && <label className="tf"><span>Default location</span><select value={o.wh} onChange={e => setO({ ...o, wh: e.target.value })} data-testid="imp-wh">{data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
+        {def.matchBy && <label className="tf"><span>Records already here</span><select value={o.mode} onChange={e => setO({ ...opts, mode: e.target.value as ImportOptions['mode'] })} data-testid="imp-mode"><option value="upsert">Update them from the file</option><option value="new-only">Leave them as they are</option></select></label>}
+        {def.posts && <label className="tf"><span>Go-live date</span><input type="date" value={o.date} onChange={e => setO({ ...opts, date: e.target.value })} data-testid="imp-date" /></label>}
+        {(kind === 'items' || kind === 'opening-stock') && <label className="tf"><span>Default location</span><select value={o.wh} onChange={e => setO({ ...opts, wh: e.target.value })} data-testid="imp-wh">{data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
       </div>
     </Section>
     {done && <div className="card pad imp-done" data-testid="imp-done"><CheckCircle2 size={18} aria-hidden /> <b>{def.label} imported.</b> {done.created} added, {done.updated} updated{done.skipped ? `, ${done.skipped} skipped` : ''}{done.failed ? `, ${done.failed} rows with errors left out` : ''}.{done.posted.length ? ` Posted ${done.posted.join(', ')} on ${fmtDate(o.date)}.` : ''} It is in Settings › Audit Log.</div>}
@@ -165,11 +185,11 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
           <div className="seg" role="tablist" aria-label={tAttr('Show rows')}>{(['all', 'error', 'ok'] as const).map(s => <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>{s === 'all' ? 'All rows' : s === 'error' ? 'Errors' : 'Ready'}</button>)}</div>
         </div>
         {missing.length > 0 && <div className="approval-box pending" data-testid="imp-missing"><div className="ab-head"><b>{tx('Not on your lists yet')}</b></div>
-          <p className="small">{missing.map(m => `${m.list === 'item_category' ? tx('Category') : m.list === 'item_group' ? tx('Stock group') : tx('City')}: ${m.name}`).join(' · ')}</p>
+          <ul className="small plain imp-missing">{missingLines(missing).map(([k, v]) => <li key={k}><b>{k}:</b> {v}</li>)}</ul>
           {mayAdd ? <Btn size="sm" disabled={saving} onClick={() => void addMissing()} data-testid="imp-add-missing">{tx('Add them to the lists')}</Btn> : <p className="small muted">{tx('Your role cannot add to these lists. Correct the file, or ask an administrator.')}</p>}</div>}
         <RowsTable rows={checked.filter(r => show === 'all' || (show === 'error' ? r.status === 'error' : r.status === 'new' || r.status === 'update'))} testid="imp-rows" />
         <div className="imp-actions">
-          <Btn perm={def.perm} variant="primary" disabled={!ready || saving} onClick={run} data-testid="imp-run">Import {ready} {ready === 1 ? 'row' : 'rows'}{n.error ? `, leave out ${n.error} with errors` : ''}</Btn>
+          <Btn perm={def.perm} variant="primary" disabled={!ready || saving || reading} onClick={run} data-testid="imp-run">Import {ready} {ready === 1 ? 'row' : 'rows'}{n.error ? `, leave out ${n.error} with errors` : ''}</Btn>
           {n.error > 0 && <Btn icon={<Download size={15} />} onClick={errCsv} data-testid="imp-errors">Download rows with errors</Btn>}
           <Btn variant="ghost" onClick={() => { setRows(null); setFileName(''); setFailed([]) }}>Clear</Btn>
         </div>
