@@ -1581,8 +1581,13 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Connect Tally so new records come in by themselves', clicks: [
       { do: 'On the PC where Tally runs, open TallyPrime and your company. Press Alt+Z, choose Configure, then Client/Server configuration. Set TallyPrime acts as to Both and Port to 9000, save, and restart Tally.' },
       { do: 'Open PROfixs on that same PC, come to this screen, click Live from Tally, then Download the connector. Double-click the downloaded file.', see: 'A black window says Done. The page goes on by itself to Choose company. If Windows shows a warning first, click More info, then Run anyway.' },
-      { do: 'Choose the Tally company. Keep Bring in sales invoices as history ticked if you want last rates, and set the day to start from. Click Read this company.', see: 'Step 3, Check, shows how many customers, suppliers, ledgers and items would be added. Nothing is added yet.' },
-      { do: 'Click Start.', see: 'Step 4, Live. New records come in by themselves while Tally is open, and What came in lists them. Records already here are never changed, and nothing is posted.' },
+      { do: 'Choose the Tally company. Keep Bring in sales invoices as history ticked if you want last rates, and set the day to start from. Click Read this company.', see: 'Step 3, Check, reads your customers, suppliers, ledgers and items, with their open bills, balances and stock. Nothing is added yet.' },
+      { do: 'Keep Masters and balances, and set Start date in PROfixs to your first day here. Choose the branch and a warehouse for each Tally godown.', see: 'The balances are read as they stood at the end of the day before.' },
+      { do: 'Open the Trial Balance in Tally for that day and compare it with Opening balances on the screen. Then click Bring in balances and start.', see: 'Step 4, Live. The balances, open bills and stock are posted once. New records come in by themselves while Tally is open, and What came in lists them. Records already here are never changed.' },
+    ] },
+    { title: 'Connect Tally now and bring the balances later', clicks: [
+      { do: 'In step 3, Check, choose Masters only, then click Start.', see: 'Lists come in and nothing is posted.' },
+      { do: 'On your start date, open Live from Tally and click Bring in opening balances. Check them, then click Bring in balances and start.', see: 'The button is gone once the balances are in, because they come in only once.' },
     ] },
     { title: 'Pause or disconnect Tally', clicks: [
       { do: 'Click Live from Tally, then Pause. Click Resume to go on.', see: 'Nothing comes in while it is paused.' },

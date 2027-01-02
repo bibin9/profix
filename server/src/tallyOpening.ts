@@ -113,10 +113,10 @@ export function composeOpening(masters: string, parts: Record<OpeningPart, strin
   }
   // items: first the whole of each, to hold the godowns against
   const held = index(findAll(parseXml(parts.items), 'STOCKITEM')), nodes = findAll(root, 'STOCKITEM')
-  const dates = new Map<string, { mfg: string; expiry: string }>()
+  const dates = new Map<string, { mfg: string; expiry: string }>(), was = new Set<string>()
   for (const s of nodes) {
     const row = held(s), name = lc(names(s).name)
-    for (const b of s.kids) if (b.tag === 'BATCHALLOCATIONS.LIST') dates.set(`${name}|${lc(txt(b, 'BATCHNAME'))}`, { mfg: txt(b, 'MFDON'), expiry: txt(b, 'EXPIRYPERIOD') })
+    for (const b of s.kids) if (b.tag === 'BATCHALLOCATIONS.LIST') { was.add(txt(b, 'GODOWNNAME')); dates.set(`${name}|${lc(txt(b, 'BATCHNAME'))}`, { mfg: txt(b, 'MFDON'), expiry: txt(b, 'EXPIRYPERIOD') }) }
     replace(s, ['OPENINGBALANCE', 'OPENINGVALUE', 'BATCHALLOCATIONS.LIST'], row ? [mk('OPENINGBALANCE', txt(row, 'CLOSINGBALANCE')), mk('OPENINGVALUE', txt(row, 'CLOSINGVALUE'))] : [])
   }
   const whole = new Map(readTallyTree(root).items.map(i => [lc(i.name), i]))
@@ -125,14 +125,15 @@ export function composeOpening(masters: string, parts: Record<OpeningPart, strin
   for (const b of findAll(parseXml(parts.batches), 'BATCH')) {
     const item = txt(b, 'PFXITEM'), batch = txt(b, 'PFXBATCH')
     if (!item || !txt(b, 'PFXGODOWN')) continue
-    const was = dates.get(`${lc(item)}|${lc(batch)}`), r = { godown: txt(b, 'PFXGODOWN'), batch, qty: txt(b, 'PFXQTY'), value: txt(b, 'PFXVALUE'), mfg: txt(b, 'PFXMFD') || was?.mfg || '', expiry: txt(b, 'PFXEXPIRY') || was?.expiry || '' }
+    was.add(txt(b, 'PFXGODOWN'))
+    const old = dates.get(`${lc(item)}|${lc(batch)}`), r = { godown: txt(b, 'PFXGODOWN'), batch, qty: txt(b, 'PFXQTY'), value: txt(b, 'PFXVALUE'), mfg: txt(b, 'PFXMFD') || old?.mfg || '', expiry: txt(b, 'PFXEXPIRY') || old?.expiry || '' }
     add(item, r); dates.set(`${lc(item)}|${lc(batch)}`, r)
   }
   const put = (from: Map<string, Row[]>) => { for (const s of nodes) { const r = from.get(lc(names(s).name)); if (r) replace(s, ['BATCHALLOCATIONS.LIST'], r.map(lotNode)) } return new Map(readTallyTree(root).items.map(i => [lc(i.name), i])) }
   const first = put(rows)
   const asked = new Map([...places].map(([item, xml]) => [lc(item), stockQuery(xml).map(r => ({ ...r, ...(({ mfg, expiry }) => ({ mfg, expiry }))(dates.get(`${lc(item)}|${lc(r.batch)}`) ?? { mfg: '', expiry: '' }) }))]))
   const second = asked.size ? put(asked) : first
-  const file = readTallyTree(root), stores = [...new Set(findAll(root, 'GODOWN').map(g => names(g).name).filter(Boolean))], asks: string[] = []
+  const file = readTallyTree(root), stores = [...new Set([...findAll(root, 'GODOWN').map(g => names(g).name), ...was].filter(Boolean))], asks: string[] = []
   const used = new Set<string>()
   file.items = file.items.map(shown => {
     const k = lc(shown.name), all = whole.get(k)!, want = qty([...all.lots, ...all.negative]), worth = all.lots[0]?.value ?? -(all.negative[0]?.value ?? 0)

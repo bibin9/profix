@@ -139,7 +139,7 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Why is nothing coming in from Tally any more?': 'لماذا لم يعد يصل شيء من تالي؟',
   'The PC must be on and signed in, and Tally must be open with your company. Open Live from Tally in Data Import: it says which of these is missing and what to do.': 'يجب أن يكون الحاسوب مشغّلاً ومسجّل الدخول، وأن يكون Tally مفتوحاً على شركتك. افتح مباشر من Tally في استيراد البيانات: يوضح ما الناقص وما العمل.',
   'Does the live Tally connection bring in balances and stock?': 'هل يستورد الربط المباشر مع تالي الأرصدة والمخزون؟',
-  'No. It brings in customers, suppliers, ledgers, items and past sales invoices for last rates. Bring balances and stock in once, on your start date, with From Tally.': 'لا. يستورد العملاء والموردين والحسابات والأصناف وفواتير المبيعات السابقة لمعرفة آخر الأسعار. استورد الأرصدة والمخزون مرة واحدة في تاريخ بدئك من خلال «من Tally».',
+  'Yes, once. At the first connect it reads the open bills, ledger balances and stock of the day before your start date, and posts them after you have checked them. After that only new customers, suppliers, ledgers, items and past sales come in.': 'نعم، مرة واحدة. عند أول ربط يقرأ الفواتير المفتوحة وأرصدة الحسابات والمخزون لليوم السابق لتاريخ بدئك، ويرحّلها بعد أن تراجعها. بعد ذلك يصل الجديد فقط من العملاء والموردين والحسابات والأصناف والمبيعات السابقة.',
   'How do I record money received from a customer?': 'كيف أسجّل مبلغاً مستلماً من عميل؟',
   'Tick the invoices the money is for. With none ticked, the oldest invoices are settled first.': 'حدد الفواتير التي يخصها المبلغ. وإذا لم تحدد أي فاتورة تُسوّى الأقدم أولاً.',
   'How do I record a post-dated cheque?': 'كيف أسجّل شيكاً مؤجلاً؟',

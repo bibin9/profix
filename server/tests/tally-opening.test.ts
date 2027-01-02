@@ -26,6 +26,8 @@ test('stock Tally gives as of now: those items are asked for one by one, for the
   const t = tallyLive(FILE, ON, { now: (i, q) => (i === 'Cement & Grout' || i === 'Sealant' ? ' 3 Nos' : q) })
   const one = composeOpening(t.masters, t.answers, new Map(), ON)
   assert.deepEqual(one.asks.sort(), ['Cement & Grout', 'Sealant'])
+  // the same when the masters list no godowns: the ones the stock names count
+  assert.deepEqual(composeOpening(t.masters.replace(/<GODOWN [^>]*>.*?<\/GODOWN>/g, ''), t.answers, new Map(), ON).asks.sort(), ['Cement & Grout', 'Sealant'])
   const two = composeOpening(t.masters, t.answers, new Map(one.asks.map(i => [i, t.query(i)])), ON)
   assert.deepEqual(two.asks, []); assert.deepEqual(two.notes, [])
   const of = (n: string) => two.file.items.find(i => i.name === n)!

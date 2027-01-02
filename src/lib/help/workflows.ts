@@ -414,7 +414,7 @@ export const WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Bring in your lists', screen: 'settings:import', clicks: [
         { do: 'Moving from Tally? Click From Tally and follow its three steps: export, check, done. Ledgers, customers and suppliers with their open bills, and items with their stock come across in one go, so the next two steps are already done.' },
-        { do: 'Still working in Tally for a while? After that, click Live from Tally and connect it, so new customers, suppliers, ledgers and items keep coming in by themselves.' },
+        { do: 'Still working in Tally for a while? Click Live from Tally instead and connect it. It brings in the same lists, open bills, balances and stock without a file, and new customers, suppliers, ledgers and items keep coming in by themselves.' },
         { do: 'From spreadsheets or another system: import Items, Customers, Suppliers, Employees and the Chart of accounts from Excel, one template each.', see: 'Each row is checked first; only good rows are brought in.' },
       ] },
       { title: 'Opening stock', screen: 'inventory:opening-stock', clicks: [

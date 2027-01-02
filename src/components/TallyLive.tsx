@@ -1,30 +1,38 @@
 /* Settings › Data Import › Live from Tally (2 Jan 2027, the owner: "can we do the tally connector"): a small program on the PC where
    Tally is open sends what is new there to PROfixs. Four steps, one on screen at a time: Install, Choose company, Check, Live.
-   Tally is only read. Nothing is added before the Start button; what is here already is never changed. Server build only. */
-import { useCallback, useEffect, useRef, useState } from 'react'
+   Tally is only read. Nothing is added before the Start button; what is here already is never changed. With Masters and balances the
+   open bills, balances and stock of the day before the start date come in once, at Start, checked like a file. Server build only. */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Pause, Play, RefreshCw, Unplug } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { api } from '../lib/server'
 import { tallyNote } from '../lib/tallyNotes'
-import { t as tx, tCount, tf, tfParts } from '../lib/i18n'
+import { t as tx, tAttr, tCount, tf, tfParts } from '../lib/i18n'
 import { downloadText, fmtDate, today } from '../lib/util'
 import { Badge, Btn, DocStepper, Modal, Section } from './ui'
 import { FieldHelp } from './FieldHelp'
 import { FIELD_HELP } from '../lib/help/fields'
+import { MasterSelect } from './MasterSelect'
+import { guessWarehouse } from '../lib/tally'
+import { GodownMap, isDifference, PlanBody, planParts, type TallyPlan } from './TallyPlan'
 
 type Kind = 'customers' | 'suppliers' | 'accounts' | 'items'
 type Counts = Record<Kind | 'units', number>
-interface LogRow { id: string; at: string; kind: 'masters' | 'sales'; ok: boolean; summary: { message?: string; counts?: Counts; names?: Partial<Record<Kind, string[]>>; notes?: string[]; from?: string; to?: string; invoices?: number; lines?: number } }
+interface LogRow { id: string; at: string; kind: 'masters' | 'sales' | 'opening'; ok: boolean; summary: { message?: string; counts?: Counts; names?: Partial<Record<Kind, string[]>>; notes?: string[]; from?: string; to?: string; invoices?: number; lines?: number; date?: string; bills?: number; totals?: TallyPlan['totals'] } }
 interface Link {
   step: 'install' | 'choose' | 'check' | 'live'; connected: boolean; waiting?: boolean; pc: string; online: boolean; lastSeen: string | null; tallyOpen: boolean; companies: string[]; tallyCompany: string; companyOpen: boolean
   bringSales: boolean; salesFrom: string | null; everyMinutes: number; preview: { counts: Counts; here: Counts; names: Record<Kind, string[]>; notes: string[] } | null; paused: boolean; asked: boolean
+  /** the balances of this Tally company: wanted with the first read or not, from which day, and the day they came in */
+  bring: 'all' | 'masters'; startDate: string | null; balancesIn: string | null; openingReady: boolean; openingLeft: number
   mastersAt: string | null; salesAt: string | null; salesDoneTo: string | null; log: LogRow[]
 }
 /** With no link yet the server sends only the step. */
-const NONE: Link = { step: 'install', connected: false, pc: '', online: false, lastSeen: null, tallyOpen: false, companies: [], tallyCompany: '', companyOpen: false, bringSales: true, salesFrom: null, everyMinutes: 15, preview: null, paused: false, asked: false, mastersAt: null, salesAt: null, salesDoneTo: null, log: [] }
+const NONE: Link = { step: 'install', connected: false, pc: '', online: false, lastSeen: null, tallyOpen: false, companies: [], tallyCompany: '', companyOpen: false, bringSales: true, salesFrom: null, everyMinutes: 15, preview: null, paused: false, asked: false, bring: 'masters', startDate: null, balancesIn: null, openingReady: false, openingLeft: 0, mastersAt: null, salesAt: null, salesDoneTo: null, log: [] }
 const KINDS: [Kind, string][] = [['customers', 'Customers'], ['suppliers', 'Suppliers'], ['accounts', 'Ledgers'], ['items', 'Items']]
 const STEPS: Link['step'][] = ['install', 'choose', 'check', 'live']
 const EVERY: [number, string][] = [[5, 'Every 5 minutes'], [15, 'Every 15 minutes'], [60, 'Every hour'], [1440, 'Once a day']]
+/** Balances are as they stand at the end of the day before the start date. */
+const dayBefore = (d: string | null) => (d ? new Date(Date.parse(`${d}T00:00:00Z`) - 86400_000).toISOString().slice(0, 10) : '')
 /** 02 Jan 2027, 14:05 in Dubai. */
 const when = (iso: string | null) => {
   if (!iso) return tx('Not yet')
@@ -33,11 +41,14 @@ const when = (iso: string | null) => {
 }
 
 export function TallyLive() {
-  const { can, serverAct, busy, toast } = useApp()
+  const { can, serverAct, busy, toast, data, prefs, branchesAllowed, navigate } = useApp()
   const allowed = can('settings', 'create')
   const [l, setL] = useState<Link | null>(null)
   const [company, setCompany] = useState(''), [sales, setSales] = useState(true), [from, setFrom] = useState(`${Number(today().slice(0, 4)) - 1}-01-01`), [every, setEvery] = useState(15)
   const [asking, setAsking] = useState(false), [editing, setEditing] = useState(false), [newPc, setNewPc] = useState(false), [other, setOther] = useState(false)
+  const branches = data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const [branch, setBranch] = useState(prefs.branch !== 'all' ? prefs.branch : branches[0]?.id ?? ''), [chosen, setChosen] = useState<Record<string, string>>({})
+  const [plan, setPlan] = useState<(TallyPlan & { stores: string[] }) | null>(null), [first, setFirst] = useState('')
   const filled = useRef(false)
   const take = useCallback((x: Link) => {
     setL({ ...NONE, ...x })
@@ -51,22 +62,37 @@ export function TallyLive() {
     look(); const h = setInterval(look, 4000)
     return () => { live = false; clearInterval(h) }
   }, [allowed, take, toast])
+  // what the balances would post, planned again when the branch or a warehouse is chosen
+  const wh = (data.warehouses.find(w => w.branchId === branch && !w.subcontractor) ?? data.warehouses[0])?.id ?? ''
+  const stores = plan?.stores, map = useMemo(() => Object.fromEntries((stores ?? []).map(g => [g, chosen[g] ?? guessWarehouse(data, g, wh)])), [stores, chosen, data, wh])
+  const body = JSON.stringify({ godownMap: map, ...(wh ? { defaultWh: wh } : {}), ...(branch ? { branchId: branch } : {}) })
+  const ready = l?.step === 'check' && l.openingReady ? `${l.tallyCompany}|${l.startDate ?? ''}` : ''
+  useEffect(() => {
+    if (!ready) return
+    let live = true
+    api<TallyPlan & { stores: string[] }>('POST', '/tally-link/opening', JSON.parse(body) as object).then(x => { if (live) setPlan(was => ({ ...x, stores: was && was.stores.join('|') === x.stores.join('|') ? was.stores : x.stores })) }, e => { if (live) { setPlan(null); toast('err', (e as Error).message) } })
+    return () => { live = false }
+  }, [ready, body, toast])
+  const parts = useMemo(() => (plan ? planParts(plan) : null), [plan])
 
   if (!allowed) return <Section title={tx('Live from Tally')}><p className="small" data-testid="tlive-not-allowed">{tx('Only an administrator can connect Tally.')}</p></Section>
   if (!l) return <Section title={tx('Live from Tally')}><p className="small muted">{tx('Loading…')}</p></Section>
 
   const save = async (b: object, said: string) => { const r = await serverAct(() => api<Link>('PUT', '/tally-link', b), () => tx(said)); if (r) take(r); return !!r }
-  const send = async (path: string, said: string) => { const r = await serverAct(() => api<Link>('POST', `/tally-link/${path}`, {}), () => tx(said)); if (r) take(r) }
+  const send = async (path: string, said: string, b: object = {}) => { const r = await serverAct(() => api<Link>('POST', `/tally-link/${path}`, b), () => tx(said)); if (r) { take(r); setPlan(null) } }
+  /** What to bring and from which day: Tally is read again for it. */
+  const opening = async (b: { bring?: 'all' | 'masters'; startDate?: string }, said: string) => { setPlan(null); setFirst(''); await save(b, said) }
   const download = async () => {
     const r = await serverAct(() => api<{ fileName: string; text: string }>('POST', '/tally-link/connector', {}), () => tx('Connector downloaded. Run it on the PC where Tally is open.'))
     if (r) { downloadText(r.fileName, r.text, 'application/octet-stream'); setL({ ...l, waiting: true }) }
   }
   const disconnect = async () => {
     const r = await serverAct(() => api<Link>('DELETE', '/tally-link'), () => tx('Tally is disconnected.'))
-    if (r) { filled.current = false; setAsking(false); setEditing(false); setNewPc(false); setOther(false); setCompany(''); take(r) }
+    if (r) { filled.current = false; setAsking(false); setEditing(false); setNewPc(false); setOther(false); setCompany(''); setPlan(null); take(r) }
   }
   // the wrong company read: choosing again needs no new connector
   const step = other && l.step === 'check' ? 'choose' : l.step
+  const all = l.bring === 'all', waits = !l.preview || (all && !l.openingReady)
   const at = STEPS.indexOf(step), one = company || (l.companies.length === 1 ? l.companies[0]! : '')
   const state: [string, 'green' | 'amber' | 'red' | 'neutral'] = !l.online ? ['PC not connected', 'red'] : !l.tallyOpen ? ['Tally is closed', 'amber'] : l.tallyCompany && !l.companyOpen ? ['Company not open in Tally', 'amber'] : l.paused ? ['Paused', 'neutral'] : ['Connected', 'green']
   const fix = !l.online ? 'Switch on the PC where Tally runs, sign in to Windows and check its internet connection.' : !l.tallyOpen ? 'Open Tally on that PC. If it is open, press Alt+Z, choose Configure, then Client/Server configuration, set TallyPrime acts as to Both and Port to 9000, and restart Tally.'
@@ -93,7 +119,7 @@ export function TallyLive() {
     <div className="card pad tally-steps"><DocStepper steps={['Install', 'Choose company', 'Check', 'Live'].map((label, i) => ({ label, state: i < at || step === 'live' ? 'done' : i === at ? 'current' : 'todo' }))} /></div>
 
     {l.step === 'install' && <Section title={tx('1. Install the connector')}>
-      <p className="small muted">{tx('New customers, suppliers, ledgers and items in Tally then come here by themselves, with past sales for last rates. Tally is only read and never changed. Balances and stock are not part of this: bring them in once with From Tally.')}</p>
+      <p className="small muted">{tx('New customers, suppliers, ledgers and items in Tally then come here by themselves, with past sales for last rates. The first time it also brings in your open bills, balances and stock, once, after you have checked them. Tally is only read and never changed.')}</p>
       {install}
       {l.waiting && <p className="small" role="status" data-testid="tlive-waiting"><RefreshCw size={14} className="tl-spin" aria-hidden /> {tx('Waiting for the connector. This page goes on by itself when it is running. The file works once, for 24 hours.')}</p>}
     </Section>}
@@ -111,15 +137,27 @@ export function TallyLive() {
 
     {step === 'check' && <Section title={<span>{tf('3. Check: {name}', { name: l.tallyCompany })}</span>} actions={disc}>
       {pcLine}{fixLine}
-      {l.log[0] && !l.log[0].ok && !l.preview && <div className="callout warn" data-testid="tlive-fault">{tallyNote(l.log[0].summary.message ?? '')}</div>}
-      {!l.preview ? <p className="small muted" role="status" data-testid="tlive-reading">{tx('Reading Tally… A large company takes a few minutes. Nothing is added yet.')}</p> : <>
+      {l.preview && !l.balancesIn && <div className="toolbar slim imp-opts tally-opts">
+        <div className="tf"><span>{tx('Bring in')}</span><div className="seg" role="group" aria-label={tAttr('Bring in')}>{(['all', 'masters'] as const).map(b => <button key={b} type="button" className={l.bring === b ? 'on' : ''} aria-pressed={l.bring === b} disabled={busy} onClick={() => { if (l.bring !== b) void opening({ bring: b }, b === 'all' ? 'Reading the balances from Tally. Nothing is added yet.' : 'Only masters will come in.') }} data-testid={`tlive-bring-${b}`}>{tx(b === 'all' ? 'Masters and balances' : 'Masters only')}</button>)}</div></div>
+        {all && <label className="tf"><span>{tx('Start date in PROfixs')}<FieldHelp label="Start date in PROfixs" hkey="start-date-in-profixs" text={FIELD_HELP['start-date-in-profixs']} /></span><input type="date" value={first || l.startDate || ''} max={today()} disabled={busy} onChange={e => { const d = e.target.value; setFirst(d); if (d >= '2000-01-01' && d <= today() && d !== l.startDate) void opening({ startDate: d }, 'Reading the balances from Tally. Nothing is added yet.') }} data-testid="tlive-start-date" /></label>}
+        {all && <label className="tf"><span>{tx('Branch for the balances')}</span><MasterSelect kind="branch" newOnServer noOpen value={branch} onChange={setBranch} testid="tlive-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></label>}
+      </div>}
+      {l.log[0] && !l.log[0].ok && waits && <div className="callout warn" data-testid="tlive-fault">{tallyNote(l.log[0].summary.message ?? '')}</div>}
+      {!l.preview ? <p className="small muted" role="status" data-testid="tlive-reading">{tx('Reading Tally… A large company takes a few minutes. Nothing is added yet.')}</p> : all ? !plan ? <p className="small muted" role="status" data-testid="tlive-reading">{tf('Reading the balances of {date} from Tally… Nothing is added yet.', { date: fmtDate(dayBefore(l.startDate)) })}</p> : <>
+        {plan.stores.length > 0 && <GodownMap godowns={plan.stores} map={map} onChange={(g, v) => setChosen(m => ({ ...m, [g]: v }))} />}
+        <p className="small muted" data-testid="tlive-compare">{tf('These are the balances of {date}. Open the Trial Balance in Tally for that day and compare before you start.', { date: fmtDate(dayBefore(l.startDate)) })}</p>
+        <PlanBody plan={plan} parts={parts} errs={plan.errors} warns={plan.warnings.filter(w => !isDifference(w))} balances />
+        <p className="small muted">{tx('Records already here stay as they are. The balances, open bills and stock are posted once, when you click the button. After that only new records come in.')}</p>
+      </> : <>
         <div className="tally-tb" data-testid="tlive-preview"><table className="dt compact-table"><thead><tr><th>{tx('From Tally')}</th><th className="num">{tx('To be added')}</th><th className="num">{tx('Already here')}</th></tr></thead>
           <tbody>{KINDS.map(([k, w]) => <tr key={k} data-testid={`tlive-n-${k}`}><td>{tx(w)}{l.preview!.names[k].length > 0 && <details className="tl-names"><summary className="small">{tx('See names')}</summary><span className="small">{l.preview!.names[k].join(', ')}{l.preview!.counts[k] > l.preview!.names[k].length ? ', …' : ''}</span></details>}</td>
             <td className="num">{l.preview!.counts[k]}</td><td className="num">{k === 'accounts' ? '' : l.preview!.here[k]}</td></tr>)}</tbody></table></div>
         {l.preview.notes.length > 0 && <details className="callout tally-notes" data-testid="tlive-notes"><summary><b>{tf('Good to know ({n})', { n: l.preview.notes.length })}</b></summary><ul>{l.preview.notes.map(n => <li key={n}>{tallyNote(n)}</li>)}</ul></details>}
+        {l.balancesIn && <p className="small muted" data-testid="tlive-balances-in">{tf('The balances of this company came in on {date}, so only new records come in now.', { date: fmtDate(l.balancesIn) })}</p>}
         <p className="small muted">{tx('Records already here stay as they are. Nothing is posted: no balance, stock or invoice changes.')}</p>
       </>}
-      <div className="imp-actions">{l.preview && <Btn variant="primary" disabled={busy} onClick={() => void send('start', 'Tally is live. New records come in by themselves.')} data-testid="tlive-start">{tx('Start')}</Btn>}
+      <div className="imp-actions">{l.preview && (!all || plan) && <Btn variant="primary" disabled={busy || (all && plan!.errors.length > 0)} onClick={() => void send('start', all ? 'The balances are in, and Tally is live.' : 'Tally is live. New records come in by themselves.', all ? JSON.parse(body) as object : {})} data-testid="tlive-start">{tx(all ? 'Bring in balances and start' : 'Start')}</Btn>}
+        {busy && all && plan && <span className="small muted" role="status">{tx('Importing… A large company takes a few minutes. Keep this page open.')}</span>}
         {l.companies.length > 1 && <Btn variant="ghost" onClick={() => setOther(true)} data-testid="tlive-other">{tx('Choose another company')}</Btn>}</div>
     </Section>}
 
@@ -134,6 +172,7 @@ export function TallyLive() {
         {!l.paused && <Btn variant="primary" icon={<RefreshCw size={15} />} disabled={busy || l.asked || !l.companyOpen} onClick={() => void send('sync', 'Tally will be read in a moment.')} data-testid="tlive-sync">{tx(l.asked && l.companyOpen ? 'Reading Tally…' : 'Sync now')}</Btn>}
         {l.paused ? <Btn variant="primary" icon={<Play size={15} />} disabled={busy} onClick={() => void save({ paused: false }, 'Tally is live again.')} data-testid="tlive-resume">{tx('Resume')}</Btn>
           : <Btn icon={<Pause size={15} />} disabled={busy} onClick={() => void save({ paused: true }, 'Paused. Nothing comes in from Tally until you click Resume.')} data-testid="tlive-pause">{tx('Pause')}</Btn>}
+        {!l.balancesIn && !editing && <Btn disabled={busy || !l.companyOpen} onClick={() => void opening({ bring: 'all', startDate: today() }, 'Reading the balances from Tally. Nothing is added yet.')} data-testid="tlive-balances">{tx('Bring in opening balances')}</Btn>}
         {!editing && <Btn variant="ghost" onClick={() => setEditing(true)} data-testid="tlive-edit">{tx('Change settings')}</Btn>}
         {!l.online && !newPc && <Btn variant="ghost" onClick={() => setNewPc(true)} data-testid="tlive-newpc">{tx('Tally moved to another PC')}</Btn>}
       </div>
@@ -145,6 +184,7 @@ export function TallyLive() {
         <span className="small muted">{when(r.at)}</span>
         <div>{!r.ok ? <><Badge tone="red">Failed</Badge> {tallyNote(r.summary.message ?? '')}</>
           : r.kind === 'sales' ? tf('Sales {from} to {to}: {n}, {lines}', { from: fmtDate(r.summary.from), to: fmtDate(r.summary.to), n: tCount(r.summary.invoices ?? 0, 'invoice', 'invoices'), lines: tCount(r.summary.lines ?? 0, 'line', 'lines') })
+          : r.kind === 'opening' ? <>{tf('Opening balances of {date}', { date: fmtDate(r.summary.date) })}: {[tCount(r.summary.bills ?? 0, 'open bill', 'open bills'), ...KINDS.filter(([k]) => r.summary.counts?.[k]).map(([k, w]) => `${tx(w)}: ${tf('{n} added', { n: r.summary.counts![k] })}`)].join(' · ')} <Btn size="sm" variant="ghost" onClick={() => navigate({ module: 'finance', page: 'trial-balance' })} data-testid="tlive-open-tb">{tx('Open Trial Balance')}</Btn></>
           : KINDS.filter(([k]) => r.summary.counts?.[k]).map(([k, w]) => `${tx(w)}: ${tf('{n} added', { n: r.summary.counts![k] })}`).join(' · ') || tx('Renamed in Tally')}
           {(Object.values(r.summary.names ?? {}).some(x => x.length) || !!r.summary.notes?.length) && <details className="tl-names"><summary className="small">{tx('Details')}</summary>
             {KINDS.filter(([k]) => r.summary.names?.[k]?.length).map(([k, w]) => <p key={k} className="small"><b>{tx(w)}:</b> {r.summary.names![k]!.join(', ')}{(r.summary.counts?.[k] ?? 0) > r.summary.names![k]!.length ? ', …' : ''}</p>)}
