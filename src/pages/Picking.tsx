@@ -18,7 +18,7 @@ import { printHtml } from '../lib/printDoc'
 import { pickListPaper } from '../lib/officePaper'
 import { templateFor } from '../lib/paperTemplate'
 import { viewHtml } from '../lib/paperView'
-import { docColour, headCss, letterhead } from '../lib/letterhead'
+import { docColour, headCss, letterfoot, letterhead } from '../lib/letterhead'
 import { DataTable, type Col } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -59,7 +59,7 @@ function DemoPickLists() {
     lines: p.lines.map(l => ({ sku: l.sku, name: item(l.sku)?.name ?? l.sku, bin: l.bin, batch: batchesInPacks(l.batch ?? '', item(l.sku)), qty: qtyWithUnit(item(l.sku), l.qty), orders: l.orders.filter(o => o.qty).map(o => `${soNo(o.soId)} × ${qtyShort(item(l.sku), o.qty)}`).join(', ') })) }) }), 'pick-list') : printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.no}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}${headCss(docColour(d.company))}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
 ${letterhead(d.company, [`Pick list ${p.no}`, 'قائمة الالتقاط'])}<p>${esc(whName(p.wh))} · ${fmtDate(p.date)} · Orders: ${p.soIds.map(id => `${esc(soNo(id))} (${esc(cust(id))})`).join(', ')}</p>
 <table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${p.lines.map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(item(l.sku)?.name ?? '')}${factsOnSheet(item(l.sku))}</td><td>${esc(batchesInPacks(l.batch ?? '', item(l.sku)))}</td><td class="n">${esc(qtyWithUnit(item(l.sku), l.qty))}</td><td></td><td>${l.orders.filter(o => o.qty).map(o => `${esc(soNo(o.soId))} × ${esc(qtyShort(item(l.sku), o.qty))}`).join(', ')}</td></tr>`).join('')}</tbody></table>
-<p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')
+<p>Picked by: ____________________ &nbsp; Checked by: ____________________</p>${letterfoot(d.company)}</body></html>`, 'pick-list')
 
   return (
     <div>
@@ -150,7 +150,7 @@ function ServerPickLists() {
     lines: bySku(p).map(l => ({ sku: l.sku, name: l.name, bin: l.bin, batch: batchesInPacks(l.batch, idx.items.get(l.sku)), qty: qtyWithUnit(idx.items.get(l.sku), l.qty, l.uom), orders: l.orders.join(', ') })) }) }), 'pick-list') : printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.docNo}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}${headCss(docColour(d.company))}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
 ${letterhead(d.company, [`Pick list ${p.docNo}`, 'قائمة الالتقاط'])}<p>${esc(p.whName)} · ${fmtDate(p.date)} · Orders: ${orders(p).map(esc).join(', ')}</p>
 <table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${bySku(p).map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(l.name)}${factsOnSheet(idx.items.get(l.sku))}</td><td>${esc(batchesInPacks(l.batch, idx.items.get(l.sku)))}</td><td class="n">${esc(qtyWithUnit(idx.items.get(l.sku), l.qty, l.uom))}</td><td></td><td>${esc(l.orders.join(', '))}</td></tr>`).join('')}</tbody></table>
-<p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')
+<p>Picked by: ____________________ &nbsp; Checked by: ____________________</p>${letterfoot(d.company)}</body></html>`, 'pick-list')
   const create = () => void serverAct(() => createPickListOnServer(wh, ticked), r => `Pick list ${r.docNo} created for ${ticked.length} order${ticked.length === 1 ? '' : 's'}.`).then(r => { if (r) { setTicked([]); setOpen(r.id); setPicked({}) } })
   const confirm = (p: SPickList) => void serverAct(() => pickedOnServer(p.id, Object.fromEntries(bySku(p).map(l => [l.sku, Number(picked[l.sku] ?? l.qty)]))), 'Picking confirmed. Short items are taken off the latest orders.')
   const deliver = (p: SPickList) => void serverAct(() => deliverPickListOnServer(p.id), r => `Delivered: ${r.invoices.map(x => x.invoiceNo ? `${x.invoiceNo} with ${x.deliveryNo}` : x.deliveryNo).join(', ')}.`)

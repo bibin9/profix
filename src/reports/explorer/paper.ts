@@ -2,7 +2,7 @@
    the HTML file, the PDF and the printed page are all this one page, so what is seen is what is sent. The Excel file has the
    same heading, colours and totals. No scripts, and every text is escaped. */
 import { strToU8, zipSync } from 'fflate'
-import { docColour, headCss, letterhead } from '../../lib/letterhead'
+import { docColour, headCss, letterfoot, letterhead } from '../../lib/letterhead'
 import { PRINT_TAGLINE } from '../../lib/brand'
 import { footHtml } from '../../lib/richText'
 import { fitPage, fitted, isBand, leadOf, onPaper } from '../../lib/reportFit'
@@ -48,7 +48,7 @@ export function paperHtml(whole: ShareReport, company: CompanyProfile, w: PaperW
   @media print { body { padding: 0 } }
   </style></head><body>${letterhead(company, [r.title, w.rtl ? '' : r.titleAr ?? ''])}${r.subtitle ? `<div class="sub">${esc(r.subtitle)}</div>` : ''}
 ${r.tables.map((t, i) => table(t, i === 0, i)).join('\n') || `<p>${esc(w.none)}</p>`}${(r.notes ?? []).map(x => `<p class="note">${esc(x)}</p>`).join('')}
-<div class="end"><div class="foot">${company.docFooter ? `${footHtml(company.docFooter)} · ` : ''}${esc(w.printed)} · Prepared in PROfixs${PRINT_TAGLINE}</div></div></body></html>`
+${letterfoot(company)}<div class="end"><div class="foot">${company.docFooter ? `${footHtml(company.docFooter)} · ` : ''}${esc(w.printed)} · Prepared in PROfixs${PRINT_TAGLINE}</div></div></body></html>`
 }
 
 /** The Excel file: the company, the report and its period on top, a coloured heading row, thin lines, bold totals, amounts

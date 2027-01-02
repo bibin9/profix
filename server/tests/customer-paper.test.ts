@@ -64,3 +64,10 @@ test('26 Dec: a document or statement to a customer with details missing is sent
   await owner.query(`UPDATE party SET contact='' WHERE company_id='marwa' AND id='s2'`)
   await fails(req('POST', '/api/mail/send', FIN, mail('s2')), 400, /Email sending is not set up/)
 })
+
+test('2 Jan: where the address, phone, email and QR code stand is kept for everyone; anything unknown is refused', async () => {
+  const contact = { address: 'left', phone: 'side', email: 'off', qr: 'right', code: { opens: 'whatsapp', to: '+971 50 123 4567', words: 'Chat with us' } }
+  await ok(req('PUT', '/api/company/paper', OWN, { ...PAPER, contact })); assert.deepEqual((await ok(req('GET', '/api/company', SAL))).features.paper.contact, contact)
+  for (const bad of [{ ...contact, phone: 'middle' }, { ...contact, x: 1 }, { ...contact, code: { ...contact.code, opens: 'script' } }, { ...contact, code: { ...contact.code, words: 'x'.repeat(61) } }, 'top']) await fails(req('PUT', '/api/company/paper', OWN, { ...PAPER, contact: bad }), 400)
+  await fails(req('PUT', '/api/company/paper', FIN, { ...PAPER, contact }), 403); await ok(req('PUT', '/api/company/paper', OWN, PAPER))
+})

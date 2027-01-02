@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Columns2, Plus, Redo2, Save, Trash2, Undo2, X } from 'lucide-react'
+import { QrChoice } from '../components/ContactChoices'
 import { PaperSheet } from '../components/PaperSheet'
 import { RichText, type RichBox } from '../components/RichText'
 import { Btn, Field, Modal, useFocusInside } from '../components/ui'
@@ -14,7 +15,7 @@ import { companyPaper } from '../lib/paperView'
 import { samplePaper } from '../lib/samplePaper'
 import { loadTemplateFonts } from '../lib/fonts'
 import { COMPANY_FIELDS, ownWords, partyList } from '../lib/templatePage'
-import { BLOCKS, BLOCK_LOOKS, DOC_KINDS, TABLE_LOOKS, TEMPLATE_FONTS, addBlock, arrange, besideAbove, blockName, blocksOf, canBeside, cellShare, editBlock, editRow, freeOwn, kindName, mayHide, nameProblem, newOrder, placeBlock, readLayout, removeBlock, shareCell, stepBlock, swapCell, taxGaps, usedFor, whereIs, withTemplate, type Block, type PaperLayout, type PaperTemplate, type Side } from '../lib/paperTemplate'
+import { BLOCKS, BLOCK_LOOKS, DOC_KINDS, TABLE_LOOKS, TEMPLATE_FONTS, addBlock, arrange, besideAbove, blockName, blocksOf, canBeside, cellShare, editBlock, editRow, freeOwn, kindName, mayHide, nameProblem, newOrder, ownPart, placeBlock, readLayout, removeBlock, shareCell, stepBlock, swapCell, taxGaps, usedFor, whereIs, withTemplate, type Block, type PaperLayout, type PaperTemplate, type Side } from '../lib/paperTemplate'
 import { PAPER_COLOURS } from '../components/paperColours'
 import { useTemplates } from './PrintTemplates'
 import { picturesOn, type Paper } from '../lib/customerPaper'
@@ -192,7 +193,7 @@ function PartsList({ L, paper, logo, pick, add, on }: { L: PaperLayout; paper: P
   </>
 }
 /** Which parts have something to show on the document on the screen. */
-const hasPart = (p: Paper, logo: boolean): Record<string, boolean> => ({ logo, facts: p.facts.length > 0, summary: !!p.summary, figures: !!p.figures?.length, totals: p.totals.length > 0, words: !!p.words, qr: !!p.qr, aging: !!p.aging, bank: !!p.seller.bank?.trim(), message: !!p.message, terms: !!p.seller.terms?.trim(), signature: !!p.signatures?.length })
+const hasPart = (p: Paper, logo: boolean): Record<string, boolean> => ({ logo, facts: p.facts.length > 0, summary: !!p.summary, figures: !!p.figures?.length, totals: p.totals.length > 0, words: !!p.words, qr: !!p.qr, aging: !!p.aging, bank: !!p.seller.bank?.trim(), message: !!p.message, terms: !!p.seller.terms?.trim(), signature: !!p.signatures?.length, address: !!p.seller.address?.trim(), phone: !!p.seller.phone?.trim(), email: !!p.seller.email?.trim() })
 
 type FieldRow = { key: string; label: string; fixed?: boolean }
 /** Ticks, own names and order of the details in a part. */
@@ -214,7 +215,8 @@ function PartPanel({ id, block, paper, t, change, set, back, pick }: { id: strin
   const text = useRef<RichBox>(null), cells = at.row.cells.length, plain = kind === 'lines' || kind === 'line'
   const move = (to: typeof rows, icon: ReactNode, label: string, tid: string, wide = false) => <Btn size="sm" className={wide ? 'wide' : undefined} icon={icon} disabled={to === rows} onClick={() => set({ rows: to })} data-testid={`td-move-${tid}`}>{side(label)}</Btn>
   const heading: Record<string, [string, string]> = { words: ['words', 'Amount in words'], bank: ['bank', 'Bank details'], message: ['message', 'Please note'], terms: ['terms', 'Notes and terms'] }
-  const missing = kind === 'logo' && !idx.data.company.logo ? 'There is no logo yet. Add it in Settings, Company Profile.' : kind === 'bank' && !idx.data.company.printBank?.trim() ? 'There are no bank details yet. Add them in Settings, Company Profile.' : kind === 'terms' && !idx.data.company.printNotes?.trim() ? 'There are no notes and terms yet. Add them in Settings, Company Profile.' : ''
+  const missing = kind === 'logo' && !idx.data.company.logo ? 'There is no logo yet. Add it in Settings, Company Profile.' : kind === 'bank' && !idx.data.company.printBank?.trim() ? 'There are no bank details yet. Add them in Settings, Company Profile.' : kind === 'terms' && !idx.data.company.printNotes?.trim() ? 'There are no notes and terms yet. Add them in Settings, Company Profile.'
+    : (kind === 'address' || kind === 'phone' || kind === 'email') && !paper.seller[kind]?.trim() ? 'It is not filled in yet. Add it in Settings, Company Profile.' : ''
   return <div data-testid="td-part">
     <div className="td-head"><button type="button" className="icon-btn" aria-label={tx('All parts')} title={tx('All parts')} onClick={back} data-testid="td-back"><ArrowLeft size={17} /></button><h3>{tx(blockName(id))}</h3>
       {id !== 'lines' && <Btn size="sm" icon={<Trash2 size={14} />} onClick={() => { set({ rows: removeBlock(rows, id) }); pick('') }} data-testid="td-remove">Take off</Btn>}</div>
@@ -231,13 +233,15 @@ function PartPanel({ id, block, paper, t, change, set, back, pick }: { id: strin
       <fieldset><legend>{tx('Put in from the document')}</legend><div className="td-add">{Object.keys(ownWords(paper)).map(k => <button key={k} type="button" className="chip-lite" onMouseDown={e => e.preventDefault()} onClick={() => text.current?.insert(`{${k}}`)} data-testid={`td-insert-${k}`}>{k}</button>)}</div><p className="small muted">{tx('The document’s own value takes its place when it prints.')}</p></fieldset></>}
     {!plain && <Seg label="Alignment" id="td-align" value={block.align ?? 'left'} list={[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']] as const} onChange={align => edit({ align })} />}
     {kind === 'logo' ? <Range label="Logo height" id="td-logo" value={L.logo} min={6} max={60} unit="mm" onChange={logo => set({ logo }, 'logo')} />
+      : kind === 'contactqr' ? <Range label="Size of the code" id="td-size" value={block.size ?? 100} min={80} max={200} step={5} unit="%" onChange={size => edit({ size }, `size:${id}`)} />
       : kind !== 'line' && kind !== 'qr' && <Range label="Text size" id="td-size" value={block.size ?? 100} min={60} max={200} step={5} unit="%" onChange={size => edit({ size }, `size:${id}`)} />}
     {cells > 1 && <Range label="Width of this column" id="td-width" value={cellShare(rows, id)} min={10} max={(11 - cells) * 10} step={1} unit="%" onChange={n => set({ rows: shareCell(rows, id, n) }, `width:${id}`)} />}
-    {!plain && kind !== 'logo' && kind !== 'qr' && <Seg label="Background" id="td-look" value={block.look ?? 'plain'} list={BLOCK_LOOKS} onChange={look => edit({ look })} />}
+    {kind === 'contactqr' && <QrChoice value={L.qr ?? companyPaper(idx.data.company).contact.code} seller={paper.seller} id="td-qr" onChange={qr => set({ qr }, 'contact-qr')} />}
+    {!plain && kind !== 'logo' && kind !== 'qr' && kind !== 'contactqr' && <Seg label="Background" id="td-look" value={block.look ?? 'plain'} list={BLOCK_LOOKS} onChange={look => edit({ look })} />}
     {!plain && <fieldset><legend>{tx('Row')}</legend><Tick on={!!at.row.band} label="Band of colour across the page" id="td-band" onChange={band => set({ rows: editRow(rows, id, band) })} /></fieldset>}
     {kind === 'facts' && <><fieldset><legend>{tx('Layout')}</legend><Tick on={!!block.across} label="Side by side across the page" id="td-across" onChange={across => edit({ across })} /></fieldset>
       <Fields block="facts" order="facts" off={L.off} L={L} set={set} list={paper.facts.map(f => ({ key: f.label, label: f.label }))} /></>}
-    {kind === 'company' && <Fields block="company" order="company" off={L.off} L={L} set={set} list={COMPANY_FIELDS.map(([key, label]) => ({ key, label }))} />}
+    {kind === 'company' && <Fields block="company" order="company" off={L.off} L={L} set={set} list={COMPANY_FIELDS.filter(([key]) => !ownPart(rows, key)).map(([key, label]) => ({ key, label }))} />}
     {kind === 'party' && <><Words label="Heading" k="party:label" std={paper.party.label[0]} L={L} set={set} /><Tick on={!L.off.includes('party:label')} label="Show the heading" id="td-on-party:label" onChange={v => set({ off: flip(L.off, 'party:label', v) })} />
       <Fields block="party" order="party" off={L.off} L={L} set={set} list={partyList(paper).map(f => ({ key: f.key, label: f.label }))} /></>}
     {(kind === 'totals' || kind === 'signature') && <fieldset><legend>{tx('Your own words')}</legend>{(kind === 'totals' ? paper.totals : paper.signatures ?? []).map(x => <Words key={x.label} label={x.label} k={`${kind}:${x.label}`} std={x.label} L={L} set={set} />)}</fieldset>}

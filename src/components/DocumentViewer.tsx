@@ -5,6 +5,7 @@ import { Download, FileCode2, Plus, Printer, SlidersHorizontal, X } from 'lucide
 import { useApp } from '../lib/store'
 import { markQuoteSentOnServer, paperOnServer, savePartyOnServer } from '../lib/server'
 import { AGEING_LAST, AGEING_MAX, PAPER_LOOKS, PAPER_PARTS, ageingProblem, paperHtml, picturesOn, type Paper, type PaperSettings, type PartKey } from '../lib/customerPaper'
+import { ContactChoices } from './ContactChoices'
 import { AgeBucketPicker } from './AgeBucketPicker'
 import { PaperSheet } from './PaperSheet'
 import { PAPER_COLOURS } from './paperColours'
@@ -145,6 +146,8 @@ function Customise({ paper, s, set, onHide, top, foot }: { paper: Paper; s: Pape
       <Tick on={s.arabic} label="Arabic beside English" id="doc-arabic" onChange={on => set({ ...s, arabic: on })} />
       {PAPER_PARTS.filter(([k]) => has[k] && (!onPage || onPage.includes(k))).map(([k, label]) => <Tick key={k} on={!s.hide.includes(k)} label={label} id={`doc-part-${k}`} onChange={on => set({ ...s, hide: flip(s.hide, k, on) })} />)}
       {hasPics && <Tick on={picturesOn(s, paper.kind)} label="Item pictures" id="doc-pictures" onChange={on => set(s.layout ? { ...s, layout: { ...s.layout, pictures: on } } : { ...s, pictures: flip(s.pictures, paper.kind, !on) })} />}</fieldset>
+    {/* 2 Jan: on a print template these are parts of the page, moved in its designer */}
+    {!s.layout && <ContactChoices value={s.contact} seller={paper.seller} kind={paper.kind} onChange={contact => set({ ...s, contact })} />}
     {cols.length > 0 && <fieldset><legend>{tx('Columns and details')}</legend>{cols.map(c => { const k = `${paper.kind}:${c.key}`; return <Tick key={k} on={!s.hideCols.includes(k)} label={c.label} id={`doc-col-${c.key}`} onChange={on => set({ ...s, hideCols: flip(s.hideCols, k, on) })} /> })}</fieldset>}
     {paper.aging && <fieldset data-testid="doc-ageing"><legend>{tx('Ageing periods')}</legend>
       <p className="small muted">{tx('The last day of each period, counted from the due date.')}</p>

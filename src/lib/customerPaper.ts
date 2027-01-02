@@ -6,6 +6,7 @@
 import { footHtml, isRich, richHtml } from './richText'
 import type { PaperLayout } from './paperTemplate'
 import { templateBody, templateCss } from './templatePage'
+import { CONTACT_CSS, STANDARD_CONTACT, besideHead, contactFoot, detailsAt, readContact, withTopQr, type PaperContact } from './companyContact'
 
 export const PAPER_LOOKS = [['cards', 'Summary cards'], ['band', 'Colour header'], ['letterhead', 'White letterhead'], ['plain', 'Plain black']] as const
 export type PaperLook = typeof PAPER_LOOKS[number][0]
@@ -25,11 +26,13 @@ export interface PaperSettings {
   pictures: string[]
   /** Last day of each ageing period on statements: [30, 60, 90] gives 1–30, 31–60, 61–90 and over 90 days */
   ageing: number[]
+  /** Where the company's own address, phone, email and QR code stand (2 Jan, client). A print template places them as its own blocks. */
+  contact: PaperContact
   /** The print template in use and its page (lib/paperTemplate): the look and the hidden parts above then do not apply. Never saved with the company's own design. */
   template?: string
   layout?: PaperLayout
 }
-export const DEFAULT_PAPER: PaperSettings = { look: 'cards', accent: '#0f5c63', arabic: true, hide: [], hideCols: [], message: '', pictures: ['quotation', 'sales-order'], ageing: [30, 60, 90] }
+export const DEFAULT_PAPER: PaperSettings = { look: 'cards', accent: '#0f5c63', arabic: true, hide: [], hideCols: [], message: '', pictures: ['quotation', 'sales-order'], ageing: [30, 60, 90], contact: STANDARD_CONTACT }
 export const PAPER_PARTS = [
   ['logo', 'Company logo'], ['summary', 'Amount highlight'], ['figures', 'Account summary'], ['words', 'Amount in words'], ['bank', 'Bank details'],
   ['qr', 'QR code'], ['aging', 'Ageing summary'], ['message', 'Closing message'], ['terms', 'Notes and terms'], ['signature', 'Signatures'],
@@ -119,7 +122,7 @@ export const washOf = (hex: string, part: number) => '#' + channels(hex).map(c =
 /** What the company saved, over the standard: anything missing or out of range falls back to the standard. */
 export function paperSettings(saved: Partial<PaperSettings> | undefined, brand?: string): PaperSettings {
   const s = { ...DEFAULT_PAPER, ...(brand && COLOUR.test(brand) ? { accent: brand.toLowerCase() } : {}), ...(saved ?? {}) }
-  return { ...s, look: PAPER_LOOKS.some(([k]) => k === s.look) ? s.look : DEFAULT_PAPER.look, accent: COLOUR.test(s.accent) ? s.accent : DEFAULT_PAPER.accent, pictures: Array.isArray(s.pictures) ? s.pictures : DEFAULT_PAPER.pictures, ageing: ageingProblem(s.ageing) ? DEFAULT_PAPER.ageing : s.ageing }
+  return { ...s, look: PAPER_LOOKS.some(([k]) => k === s.look) ? s.look : DEFAULT_PAPER.look, accent: COLOUR.test(s.accent) ? s.accent : DEFAULT_PAPER.accent, pictures: Array.isArray(s.pictures) ? s.pictures : DEFAULT_PAPER.pictures, ageing: ageingProblem(s.ageing) ? DEFAULT_PAPER.ageing : s.ageing, contact: readContact(s.contact) }
 }
 /** Why these ageing periods cannot be used; blank when they can. */
 export function ageingProblem(days: number[]): string {
@@ -210,7 +213,8 @@ function standardCss(s: PaperSettings): string {
 .pp.cards .pp-bar{display:none}.pp.cards .pp-ages div{border-radius:2mm;padding:2.6mm 3mm;background:#f2f5f5}.pp.cards .pp-ages b{color:#7a8685;font-size:11.5pt}
 .pp.cards .pp-ages .a0{background:#e8f5ef}.pp.cards .pp-ages .a0 *{color:#0a7a55}.pp.cards .pp-ages .a1{background:#fdf3e3}.pp.cards .pp-ages .a1 *{color:#9a5b05}.pp.cards .pp-ages .a2{background:#fcece3}.pp.cards .pp-ages .a2 *{color:#a8410f}.pp.cards .pp-ages .a3{background:#fbe6e4}.pp.cards .pp-ages .a3 *{color:#a3271f}
 .pp-empty{padding:5mm 0 2mm}
-.pp.cards .pp-foot h2{font-size:11pt;color:var(--at)}
+.pp.cards .pp-foot h2{font-size:11pt;color:var(--at)}${CONTACT_CSS}
+.cq{color:#14201f}.pp-head .cq{background:#fff}.pp-title .cq-side,.cq-row .pp-title{max-width:none}
 `
 }
 
@@ -232,19 +236,21 @@ export function paperBody(p: Paper, s: PaperSettings, ids = false): string {
   }
   const co = p.seller, w = p.party
   const logo = on('logo') && co.logo && IMAGE.test(co.logo) ? `<img class="pp-logo" src="${esc(co.logo)}" alt="">` : ''
-  const seller = `<b>${esc(co.name)}</b><p>${esc(co.address)}</p><p>${[co.phone, co.email].filter(Boolean).map(esc).join('<br>')}</p>${co.trn ? `<p>TRN ${esc(co.trn)}</p>` : ''}`
+  // each detail stands where the company put it; the standard is all of them under the name
+  const under = detailsAt(co, s.contact, 'top', p.kind), own = (k: string) => under.find(x => x.key === k)?.value ?? ''
+  const seller = `<b>${esc(co.name)}</b><p>${esc(own('address'))}</p><p>${[own('phone'), own('email')].filter(Boolean).map(esc).join('<br>')}</p>${co.trn ? `<p>TRN ${esc(co.trn)}</p>` : ''}`
   const kv = ([[w.label[0] === 'Supplier' ? 'Supplier code' : 'Customer code', w.code ?? ''], ['Attention', w.attn], ['Phone', w.phone], ['Email', w.email], ['Address', w.address.filter(Boolean).join(', ')], ['TRN', w.trn], ...(w.taxNo?.[1] ? [w.taxNo] : [])] as [string, string][]).filter(([, v]) => v)
   const who = `<p class="pp-lab">${esc(w.label[0])}${ar(w.label[1])}</p><h2 data-print="party">${esc(w.name)}</h2><dl class="pp-kv">${kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`
   const facts = p.facts.filter(f => f.value)
   // beside the title: three when that is all there is, else two and the rest in a row under the customer
   const top = facts.length > 3 ? 2 : 3
   const sum = p.summary && on('summary') ? p.summary : undefined
-  const head = cards ? `<header class="pp-head"><div class="pp-co">${seller}</div>${logo}</header>
+  const head = cards ? `<header class="pp-head">${withTopQr(`<div class="pp-co">${seller}</div>`, co, s.contact)}${besideHead(logo, co, s.contact, p.kind)}</header>
 <div class="pp-main"><section class="pp-top"><div><h1>${esc(p.title[0])}${ar(p.title[1])}</h1>${p.period ? `<p>${esc(p.period)}</p>` : ''}</div><div class="pp-ref"><b>${esc(p.no)}</b>${facts.slice(0, top).map(f => `<p>${esc(f.label)}: ${esc(f.value)}</p>`).join('')}</div></section>
 <section class="pp-cards${sum ? '' : ' one'}"><div class="pp-card">${who}</div>${sum ? `<div class="pp-card pp-due"><p>${esc(sum.label)} ${ar(sum.ar)}</p><strong>${esc(sum.value)}</strong>${sum.sub ? `<span>${esc(sum.sub)}</span>` : ''}</div>` : ''}</section>
 ${facts.length > top ? `<dl class="pp-strip">${facts.slice(top).map(f => `<div><dt>${esc(f.label)}${ar(f.ar)}</dt><dd>${esc(f.value)}</dd></div>`).join('')}</dl>` : ''}`
-    : `<header class="pp-head"><div class="pp-co">${logo}${seller}</div>
-<div class="pp-title"><h1>${esc(p.title[0])}</h1>${ar(p.title[1])}<p>${esc(p.no)}</p></div></header>
+    : `<header class="pp-head">${withTopQr(`<div class="pp-co">${logo}${seller}</div>`, co, s.contact)}
+${besideHead(`<div class="pp-title"><h1>${esc(p.title[0])}</h1>${ar(p.title[1])}<p>${esc(p.no)}</p></div>`, co, s.contact, p.kind)}</header>
 <div class="pp-main"><section class="pp-who"><div>${who}</div>
 <dl class="pp-kv pp-facts">${[...(p.period ? [{ label: 'Period', ar: 'الفترة', value: p.period }] : []), ...facts].map(f => `<dt>${esc(f.label)}${ar(f.ar)}</dt><dd>${esc(f.value)}</dd>`).join('')}</dl></section>
 ${sum ? `<section class="pp-sum"><div><p>${esc(sum.label)} ${ar(sum.ar)}</p>${sum.sub ? `<p class="${sum.late ? 'late' : 'pp-lab'}">${esc(sum.sub)}</p>` : ''}</div><strong>${esc(sum.value)}</strong></section>` : ''}`
@@ -263,7 +269,7 @@ ${p.aging && on('aging') ? `<section class="pp-age"${id('st-aging')}>${h('Outsta
 ${notes.length ? `<section class="pp-foot">${notes.map((x, i) => i === notes.length - 1 && notes.length % 2 ? x.replace('<div ', '<div class="wide" ') : x).join('')}</section>` : ''}
 ${picturesPart(p, s, ids)}
 ${p.signatures?.length && on('signature') ? `<section class="pp-sign">${p.signatures.map(x => `<div>${x.image && co.signature && IMAGE.test(co.signature) ? `<img src="${esc(co.signature)}" alt="" data-print="signature">` : ''}${esc(x.label)} ${ar(x.ar)}</div>`).join('')}</section>` : ''}
-<div class="pp-thanks foot">${footHtml(co.footer)}${co.tagline ?? ''}</div>
+${contactFoot(co, s.contact, p.kind)}<div class="pp-thanks foot">${footHtml(co.footer)}${co.tagline ?? ''}</div>
 </div></div>`
 }
 
