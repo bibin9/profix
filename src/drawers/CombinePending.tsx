@@ -186,7 +186,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
   const adv = useBillAdvances({ supplierId: sup, poIds: [...new Set(sending.map(r => r.poId))], saved: df.adv, total: sum.total })
   const ready = sendingOrders.length >= 1 && !over && !!ref.trim() && !adv.problem
   const nos = () => sendingOrders.map(id => orders.find(o => o.poId === id)?.docNo).join(', ')
-  // PROfix save concept (BR-104 stage 3): Save keeps the bill as a draft; Submit posts it
+  // PROfixs save concept (BR-104 stage 3): Save keeps the bill as a draft; Submit posts it
   const save = () => void serverAct(() => asDraft({ docType: 'bill', form: { multi: true, sup, picked, offLines: [...offLines], qty, price, ref, date, adj: adj.form, adv: adv.typed },
     summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: net, date, text: [ref.trim(), nos()].filter(Boolean).join(' · ') }, edit: draft, closeForm: fromForm }, () => billOrdersOnServer({ supplierId: sup, supplierInvoiceNo: ref, date, ...adj.sent, advances: adv.body, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), price: pr(r) })) })),
     r => tf('Bill {bill} posted for orders {nos}: {total}.', { bill: r.docNo, nos: nos(), total: fmtAED(Number(r.total)) }) + advancesTaken(r.advances))
@@ -391,7 +391,7 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
   const ready = sendingDocs.length >= 2 && !over && reason.trim().length >= 3
   const t = (x: string) => tr(x)
   const save = () => {
-    // PROfix save concept (BR-104 stage 3): Save keeps the return as one draft; Submit posts a note for each document
+    // PROfixs save concept (BR-104 stage 3): Save keeps the return as one draft; Submit posts a note for each document
     const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: cust ? 'credit_note' : 'purchase_return', form: { multi: true, party, picked, qty, warranty, reason, date, ro },
       summary: { party: (cust ? idx.data.customers : idx.data.suppliers).find(x => x.id === party)?.name ?? '', amount: value, date, text: [sendingDocs.map(id => sources.find(o => o.docId === id)?.docNo).join(', '), reason.trim()].filter(Boolean).join(' · ') }, edit: draft, closeForm: fromForm }, fn)
     const by = sendingDocs.map(id => ({ id, lines: sending.filter(r => r.docId === id) }))

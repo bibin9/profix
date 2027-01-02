@@ -105,7 +105,7 @@ export default function RichEditor({ value, onChange, format = 'doc', inline, ma
         if (now.current.onKey?.(e)) return true
         return !!inline && e.key === 'Enter'
       },
-      // Ctrl+A saves the form everywhere in PROfix (components/TallyKeys): the box leaves that key to it
+      // Ctrl+A saves the form everywhere in PROfixs (components/TallyKeys): the box leaves that key to it
       handleDOMEvents: { keydown: (_v, e) => (e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyA' },
     },
     onUpdate: ({ editor: ed }) => { const v = textOf(ed.state.doc, format); now.current.sent = v; now.current.onChange?.(v) },

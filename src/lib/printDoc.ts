@@ -95,7 +95,7 @@ export const customerOf = (d: Data, id: string) => d.customers.find(x => x.id ==
 export function paperSeller(d: Data, money = true): Paper['seller'] {
   const c = d.company
   return { name: c.legalName || c.name, address: c.address, phone: c.phone, email: c.email, trn: c.trn, logo: c.logo, signature: c.signature, terms: c.printNotes, ...(money ? { bank: c.printBank } : {}),
-    footer: [c.docFooter, `Prepared in PROfix${SERVER ? '' : ' · demo document'}`].filter(Boolean).join(' · '), tagline: PRINT_TAGLINE }
+    footer: [c.docFooter, `Prepared in PROfixs${SERVER ? '' : ' · demo document'}`].filter(Boolean).join(' · '), tagline: PRINT_TAGLINE }
 }
 /** The customer's (or supplier's) side: the full name, contact person, phone, email, address and TRN. */
 export function paperParty(p: Party | undefined, label: string): PaperParty {

@@ -259,7 +259,7 @@ export function BankMatch({ account = '1110' }: { account?: string }) {
   )
 }
 
-/** Short pointer on PROfix Assist: the matching itself lives on the bank screen. */
+/** Short pointer on PROfixs Assist: the matching itself lives on the bank screen. */
 export function BankMatchLink() {
   const { idx, navigate } = useApp()
   const n = useMemo(() => suggestMatches(idx).filter(x => x.best).length, [idx])

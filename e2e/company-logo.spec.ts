@@ -120,7 +120,7 @@ test('a wide company logo is shown wide in the menu and the company list, and no
   await page.locator('header button[aria-label*="menu" i], .mob-top button[aria-label*="menu" i], button[aria-label="Open menu"]').first().click()
   const side = page.locator('.sb-mobile')
   await expect(side.getByTestId('menu-company').locator('img')).toBeVisible()
-  // the PROfix name and the logo end before the close button
+  // the PROfixs name and the logo end before the close button
   await expect.poll(() => side.evaluate(s => s.querySelector('.sb-close')!.getBoundingClientRect().left - s.querySelector('.sb-logo .logo')!.getBoundingClientRect().right)).toBeGreaterThanOrEqual(0)
   await shot(page, `323-wide-logo-phone-menu-${info.project.name}`)
   // the left menu on a desktop: the logo and the name stay inside it

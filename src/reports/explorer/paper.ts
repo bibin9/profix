@@ -48,7 +48,7 @@ export function paperHtml(whole: ShareReport, company: CompanyProfile, w: PaperW
   @media print { body { padding: 0 } }
   </style></head><body>${letterhead(company, [r.title, w.rtl ? '' : r.titleAr ?? ''])}${r.subtitle ? `<div class="sub">${esc(r.subtitle)}</div>` : ''}
 ${r.tables.map((t, i) => table(t, i === 0, i)).join('\n') || `<p>${esc(w.none)}</p>`}${(r.notes ?? []).map(x => `<p class="note">${esc(x)}</p>`).join('')}
-<div class="end"><div class="foot">${company.docFooter ? `${footHtml(company.docFooter)} · ` : ''}${esc(w.printed)} · Prepared in PROfix${PRINT_TAGLINE}</div></div></body></html>`
+<div class="end"><div class="foot">${company.docFooter ? `${footHtml(company.docFooter)} · ` : ''}${esc(w.printed)} · Prepared in PROfixs${PRINT_TAGLINE}</div></div></body></html>`
 }
 
 /** The Excel file: the company, the report and its period on top, a coloured heading row, thin lines, bold totals, amounts

@@ -35,8 +35,8 @@ export const EINVSEND_AR: Record<string, string> = {
   '{no} was rejected. The reason is below.': 'رُفضت {no}. السبب أدناه.',
   '{no} was handed to the ASP. Check its status for the answer.': 'سُلّمت {no} إلى مزوّد الخدمة. تحقق من حالتها لمعرفة الرد.',
   'Connection': 'الاتصال',
-  'Only the test connection is available until your ASP is chosen and its sandbox key arrives. It never leaves PROfix: it checks each document as an ASP would, and every status it gives is marked as a test. Documents go out only when someone presses Send.':
-    'الاتصال التجريبي هو المتاح فقط حتى تختار مزوّد الخدمة ويصل مفتاح بيئة التجربة الخاص به. لا يخرج شيء من PROfix: يفحص كل مستند كما يفعل مزوّد الخدمة، وكل حالة يعطيها مُعلَّمة بأنها تجربة. لا تُرسل المستندات إلا عندما يضغط أحد «إرسال».',
+  'Only the test connection is available until your ASP is chosen and its sandbox key arrives. It never leaves PROfixs: it checks each document as an ASP would, and every status it gives is marked as a test. Documents go out only when someone presses Send.':
+    'الاتصال التجريبي هو المتاح فقط حتى تختار مزوّد الخدمة ويصل مفتاح بيئة التجربة الخاص به. لا يخرج شيء من PROfixs: يفحص كل مستند كما يفعل مزوّد الخدمة، وكل حالة يعطيها مُعلَّمة بأنها تجربة. لا تُرسل المستندات إلا عندما يضغط أحد «إرسال».',
   'Sending is on': 'الإرسال مفعّل',
   'Sending is off': 'الإرسال متوقف',
   'Test connection': 'الاتصال التجريبي',
@@ -65,17 +65,17 @@ export const EINVSEND_AR: Record<string, string> = {
   'Sending is off. Nothing more is sent until it is switched on.': 'الإرسال متوقف. لا يُرسل شيء آخر حتى يُشغَّل.',
   'Key removed. Sending is off.': 'أُزيل المفتاح. الإرسال متوقف.',
   'Only Finance can change the connection.': 'المالية فقط يمكنها تغيير الاتصال.',
-  'The test connection answered. Nothing leaves PROfix on it.': 'رد الاتصال التجريبي. لا يخرج شيء من PROfix عبره.',
+  'The test connection answered. Nothing leaves PROfixs on it.': 'رد الاتصال التجريبي. لا يخرج شيء من PROfixs عبره.',
   'The test connection takes any key of 12 characters or more.': 'يقبل الاتصال التجريبي أي مفتاح من 12 حرفاً أو أكثر.',
   'The saved key cannot be read on this server any more. Save it again.': 'لم يعد بالإمكان قراءة المفتاح المحفوظ على هذا الخادم. احفظه مرة أخرى.',
   'Set up e-invoicing first.': 'أعدّ الفوترة الإلكترونية أولاً.',
-  'TallyPrime sends your e-invoices, not PROfix.': 'يرسل TallyPrime فواتيرك الإلكترونية، وليس PROfix.',
+  'TallyPrime sends your e-invoices, not PROfixs.': 'يرسل TallyPrime فواتيرك الإلكترونية، وليس PROfixs.',
   'Set the go-live date in Setup first.': 'حدّد تاريخ بدء التشغيل في الإعداد أولاً.',
   'Save the connection key first.': 'احفظ مفتاح الاتصال أولاً.',
   'Sending is switched off.': 'الإرسال متوقف.',
   'Sending to the test connection.': 'الإرسال إلى الاتصال التجريبي.',
-  'Nothing leaves PROfix: it checks each document as an ASP would, and every status it gives is marked as a test. Your ASP is connected once it is chosen and its sandbox key arrives.':
-    'لا يخرج شيء من PROfix: يفحص كل مستند كما يفعل مزوّد الخدمة، وكل حالة يعطيها مُعلَّمة بأنها تجربة. يُربط مزوّد الخدمة الخاص بك بعد اختياره ووصول مفتاح بيئة التجربة.',
+  'Nothing leaves PROfixs: it checks each document as an ASP would, and every status it gives is marked as a test. Your ASP is connected once it is chosen and its sandbox key arrives.':
+    'لا يخرج شيء من PROfixs: يفحص كل مستند كما يفعل مزوّد الخدمة، وكل حالة يعطيها مُعلَّمة بأنها تجربة. يُربط مزوّد الخدمة الخاص بك بعد اختياره ووصول مفتاح بيئة التجربة.',
   'Press Send to hand it to the test connection.': 'اضغط «إرسال» لتسليمها إلى الاتصال التجريبي.',
   'Every mandatory field is there.': 'كل الحقول الإلزامية موجودة.',
   'Every mandatory field is there. Press Send to hand it to the test connection.': 'كل الحقول الإلزامية موجودة. اضغط «إرسال» لتسليمها إلى الاتصال التجريبي.',

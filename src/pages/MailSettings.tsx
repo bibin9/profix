@@ -1,5 +1,5 @@
 /* Settings › Email Sending (21 Dec, stationery checklist 8.8): the company's own mail account, so quotations, invoices
-   and statements can be emailed from PROfix with their PDF attached, from the company's address. Off until an
+   and statements can be emailed from PROfixs with their PDF attached, from the company's address. Off until an
    administrator sets it up; until then the Email popup opens each user's own email program, as before.
    The password is write-only: once saved it is never shown again, only that one is saved. */
 import { tAttr } from '../lib/i18n'
@@ -46,7 +46,7 @@ export function MailSettingsPage() {
       const r = await saveMailSettingsOnServer({ enabled: clearPassword && f.username ? false : f.enabled, host: f.host.trim(), port, secure: f.secure, username: f.username.trim(), fromName: f.fromName.trim(), fromEmail: f.fromEmail.trim(), replyTo: f.replyTo.trim(), bcc: f.bcc.trim(),
         ...(f.password && !clearPassword ? { password: f.password } : {}), ...(clearPassword ? { clearPassword: true } : {}) })
       setS(r); setF(formOf(r))
-      const text = clearPassword ? 'Password removed.' : r.ready ? 'Saved. Quotations, invoices and statements can now be emailed from PROfix.' : 'Saved. Email sending is off; the Email popup opens each user\'s own email program.'
+      const text = clearPassword ? 'Password removed.' : r.ready ? 'Saved. Quotations, invoices and statements can now be emailed from PROfixs.' : 'Saved. Email sending is off; the Email popup opens each user\'s own email program.'
       setMsg({ ok: true, text }); toast('ok', text)
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(false) }
   }
@@ -58,7 +58,7 @@ export function MailSettingsPage() {
   const dis = !admin || busy
   return (
     <div>
-      <PageHeader title="Email Sending" subtitle={<span className="muted">The company's own mail account. Once it is set up, Email on a quotation, sales order, delivery note, invoice, credit note, statement or purchase order sends it from PROfix, from your company's address, with the PDF attached.</span>}
+      <PageHeader title="Email Sending" subtitle={<span className="muted">The company's own mail account. Once it is set up, Email on a quotation, sales order, delivery note, invoice, credit note, statement or purchase order sends it from PROfixs, from your company's address, with the PDF attached.</span>}
         actions={<span data-testid="mail-state">{s.ready ? <Badge tone="green">On · sending from {s.fromEmail}</Badge> : <Badge tone="amber">Off · Email opens each user's own email program</Badge>}</span>} />
       {!admin && <div className="banner info" data-testid="mail-readonly">Only an administrator can change these settings.</div>}
       <Section title={<span><Mail size={16} aria-hidden /> Mail account</span>}>
@@ -78,9 +78,9 @@ export function MailSettingsPage() {
             <Field label="Sender name" hint="Shown to the customer as who the email is from."><input value={f.fromName} disabled={dis} onChange={e => set({ fromName: e.target.value })} placeholder={tAttr('Delmon Trading')} data-testid="mail-from-name" /></Field>
             <Field label="Send from" hint="The address emails come from. Most providers allow only the account's own address."><input type="email" value={f.fromEmail} disabled={dis} onChange={e => set({ fromEmail: e.target.value })} placeholder={tAttr('sales@company.ae')} data-testid="mail-from" /></Field>
             <Field label="Replies go to" hint="Optional. Leave blank for replies to come to the sending address."><input type="email" value={f.replyTo} disabled={dis} onChange={e => set({ replyTo: e.target.value })} data-testid="mail-reply-to" /></Field>
-            <Field label="Copy of every email to" hint="Optional. A blind copy of each email sent from PROfix, as the company's own record."><input type="email" value={f.bcc} disabled={dis} onChange={e => set({ bcc: e.target.value })} data-testid="mail-bcc" /></Field>
+            <Field label="Copy of every email to" hint="Optional. A blind copy of each email sent from PROfixs, as the company's own record."><input type="email" value={f.bcc} disabled={dis} onChange={e => set({ bcc: e.target.value })} data-testid="mail-bcc" /></Field>
           </div>
-          <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={f.enabled} disabled={dis} onChange={e => set({ enabled: e.target.checked })} data-testid="mail-enabled" /> Send emails from PROfix with this account</label>
+          <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={f.enabled} disabled={dis} onChange={e => set({ enabled: e.target.checked })} data-testid="mail-enabled" /> Send emails from PROfixs with this account</label>
           {msg && <div className={msg.ok ? 'banner' : 'banner warn'} role={msg.ok ? 'status' : 'alert'} data-testid="mail-msg">{msg.text}</div>}
           {admin && <div className="modal-foot">
             <Btn variant="primary" disabled={busy || !dirty} onClick={() => void save()} data-testid="mail-save">Save</Btn>

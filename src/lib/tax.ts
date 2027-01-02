@@ -152,7 +152,7 @@ export function ftaAuditFile(idx: Index, from: string, to: string): { csv: strin
   const inP = (dt: string) => dt >= from && dt <= to
   out.push('Company Information Table')
   out.push(csvRow(['TaxablePersonNameEN', 'TaxablePersonNameAR', 'TRN', 'TaxAgencyName', 'TAN', 'TaxAgentName', 'TAAN', 'PeriodStart', 'PeriodEnd', 'FAFCreationDate', 'ProductVersion', 'FAFVersion']))
-  out.push(csvRow([c.legalName, '', c.trn, '', '', '', '', from, to, today(), 'PROfix demo', 'FAFv1.0.0']))
+  out.push(csvRow([c.legalName, '', c.trn, '', '', '', '', from, to, today(), 'PROfixs demo', 'FAFv1.0.0']))
   out.push('')
   out.push('Purchase Listing Table')
   out.push(csvRow(['SupplierName', 'SupplierTRN', 'InvoiceDate', 'InvoiceNo', 'PermitNo', 'TransactionID', 'LineNo', 'ProductDescription', 'PurchaseValueAED', 'VATValueAED', 'TaxCode', 'FCYCode', 'PurchaseFCY', 'VATFCY']))

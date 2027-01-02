@@ -23,7 +23,7 @@ export function WebShopPage() {
 
   if (!s) return (
     <div>
-      <PageHeader title="Web Shop (WooCommerce)" subtitle={<span className="muted">Sell online from the same stock: the shop's products, prices and stock follow PROfix, and every web order comes in as a sales order.</span>} />
+      <PageHeader title="Web Shop (WooCommerce)" subtitle={<span className="muted">Sell online from the same stock: the shop's products, prices and stock follow PROfixs, and every web order comes in as a sales order.</span>} />
       <Section title={<span><Plug size={16} aria-hidden /> Connect your WooCommerce shop</span>}>
         <p className="small muted">In WordPress, go to WooCommerce › Settings › Advanced › REST API, add a key with Read/Write access, and paste it here. This demo checks the details but sends nothing: orders are simulated.</p>
         <div className="form-grid" data-testid="woo-connect">
@@ -71,7 +71,7 @@ export function WebShopPage() {
       </Section>
 
       <Section title="Products on the shop">
-        <DataTable compact cols={[{ key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wooId', label: 'Shop ID' }, { key: 'shopPrice', label: 'Shop price', type: 'aed' }, { key: 'price', label: 'PROfix price', type: 'aed' },
+        <DataTable compact cols={[{ key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wooId', label: 'Shop ID' }, { key: 'shopPrice', label: 'Shop price', type: 'aed' }, { key: 'price', label: 'PROfixs price', type: 'aed' },
           { key: 'shopStock', label: 'Shop stock', type: 'qty' }, { key: 'stock', label: 'Free stock', type: 'qty' }, { key: 'state', label: '', noSort: true, render: r => r.changed ? <Badge tone="amber">Push needed</Badge> : <Badge tone="green">In step</Badge> },
           { key: 'act', label: '', noSort: true, render: r => admin ? <span onClick={e => e.stopPropagation()}><Btn size="sm" variant="ghost" onClick={() => act(dd => unpublish(dd, String(r._id)), 'Taken off the shop (kept as a draft).')}>Unpublish</Btn></span> : null }]}
           rows={rows.map(r => ({ _id: r.sku, ...r }))} onRowClick={r => openDrawer({ kind: 'item', sku: String(r._id) })}
@@ -90,7 +90,7 @@ export function WebShopPage() {
 
       <Section title="Sync log">
         <DataTable compact cols={[{ key: 'at', label: 'When' }, { key: 'kind', label: 'What' }, { key: 'note', label: 'Detail' }]} rows={s.log.map((l, i) => ({ _id: String(i), at: l.at, kind: l.kind, note: l.note }))} />
-        <p className="small muted">Live, the connector uses the WooCommerce REST API (wc/v3) for products, stock and orders, and WooCommerce's order webhook posts each new order to PROfix's /api/v1/sales-orders. {admin && <button className="link small" onClick={() => act(dd => disconnectShop(dd, user.id), 'Shop disconnected.')}>Disconnect</button>}</p>
+        <p className="small muted">Live, the connector uses the WooCommerce REST API (wc/v3) for products, stock and orders, and WooCommerce's order webhook posts each new order to PROfixs' /api/v1/sales-orders. {admin && <button className="link small" onClick={() => act(dd => disconnectShop(dd, user.id), 'Shop disconnected.')}>Disconnect</button>}</p>
       </Section>
     </div>
   )

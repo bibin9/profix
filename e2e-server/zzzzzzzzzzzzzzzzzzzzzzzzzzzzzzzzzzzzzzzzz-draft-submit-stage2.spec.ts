@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 
-/* PROfix concept (client, 20 Dec): on every transaction screen one Save always makes a Draft; Submit on the saved document
+/* PROfixs concept (client, 20 Dec): on every transaction screen one Save always makes a Draft; Submit on the saved document
    moves it on through the approval flow. Stage 2: enquiry, sales order, material request, RFQ. Each step's button shows only
    when it is the next valid step. Every check reads the server back. Screenshots go to SHOTS_DIR when it is set. */
 const PW = 'Profix-e2e-2026'

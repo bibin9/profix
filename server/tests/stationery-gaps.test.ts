@@ -5,7 +5,7 @@ import { setup, login } from './helpers.js'
 import { startSmtpSink } from './smtp-sink.js'
 
 /* 21 Dec, the stationery wholesaler's checklist: default discount (2.6; a customer's own price, 2.2, is served by customer prices) and email from
-   PROfix with the PDF attached (8.8), at the API, as each role they concern. */
+   PROfixs with the PDF attached (8.8), at the API, as each role they concern. */
 
 let app: FastifyInstance, teardown: () => Promise<void>
 let OWN = '', FIN = '', SAL = '', HR = '', WH = ''
@@ -109,7 +109,7 @@ test('Tally sales history: a Day Book export comes in as read-only history match
   assert.deepEqual(h.map(x => `${x.voucherNo}:${x.sku}:${Number(x.qty)}:${Number(x.amount)}`).sort(), ['S-1001:LED-12:10:360', 'S-1002:BLB-09:100:875', 'S-1002:LED-12:20:720'])
   assert.equal((await call('GET', '/api/sales-history', HR)).statusCode, 403)
   assert.equal((await ok(call('GET', '/api/sales-history?customerId=c3', FIN)) as unknown as R[]).length, 1)
-  // the line's price history lists the Tally sales after the PROfix invoices, net of the Tally discount
+  // the line's price history lists the Tally sales after the PROfixs invoices, net of the Tally discount
   const ph = await ok(call('GET', '/api/price-history?side=sales&sku=LED-12&party=c1', SAL))
   const tally = (ph.rows as R[]).filter(x => x.docType === 'tally_history')
   assert.deepEqual(tally.map(x => [x.docNo, x.net, x.gross]), [['S-1002', '36.0000', '37.5000'], ['S-1001', '36.0000', '36.0000']])

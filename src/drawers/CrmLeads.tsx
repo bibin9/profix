@@ -104,7 +104,7 @@ export function LeadImport() {
     } catch (e) { toast('err', (e as Error).message) } finally { setBusy(false) }
   }
   const head = templateHeads()
-  const errCsv = () => { const by = new Map(recs.map(r => [r.line, r.values])); downloadText('profix-leads-errors.csv', [[...head, 'Error'], ...bad.map(r => [...LEAD_IMPORT.cols.map(c => by.get(r.line)?.[c.key] ?? ''), r.errors.join(' ')])].map(r => r.map(csvEscape).join(',')).join('\n') + '\n') }
+  const errCsv = () => { const by = new Map(recs.map(r => [r.line, r.values])); downloadText('profixs-leads-errors.csv', [[...head, 'Error'], ...bad.map(r => [...LEAD_IMPORT.cols.map(c => by.get(r.line)?.[c.key] ?? ''), r.errors.join(' ')])].map(r => r.map(csvEscape).join(',')).join('\n') + '\n') }
   const shown = (res ?? []).filter(r => show === 'all' || (show === 'ok') === r.ok)
   return <Drawer wide title="Import leads" subtitle="From Excel or CSV. Every row is checked first, and nothing is saved until you press Import."
     footer={<Actions>{good.length > 0 && !done && <Btn perm={['crm', 'create']} variant="primary" disabled={busy} onClick={() => void save()} data-testid="li-run">{`Import ${tCount(good.length, 'lead', 'leads')}`}{bad.length ? `, leave out ${bad.length}` : ''}</Btn>}
@@ -112,7 +112,7 @@ export function LeadImport() {
       {done > 0 && <Btn variant="primary" onClick={() => closeDrawer()} data-testid="li-done">Done</Btn>}</Actions>}>
     <div className="imp-actions">
       <label className="btn btn-primary"><Upload size={15} aria-hidden /> {t('Choose Excel or CSV file')}<input type="file" accept=".xlsx,.csv,.txt,.tsv,.xls" hidden onChange={e => { void onFile(e.target.files?.[0]); e.target.value = '' }} data-testid="li-file" /></label>
-      <Btn icon={<FileSpreadsheet size={15} />} onClick={() => downloadBytes('profix-import-leads.xlsx', writeSheet('Leads', ['PROfix import template: Leads', 'Keep the header row. Each lead needs a name or company, and a mobile or an email. Lines above the header are ignored.'], head, [{ cells: LEAD_IMPORT.cols.map(c => c.example) }]))} data-testid="li-template">Download template (.xlsx)</Btn>
+      <Btn icon={<FileSpreadsheet size={15} />} onClick={() => downloadBytes('profixs-import-leads.xlsx', writeSheet('Leads', ['PROfixs import template: Leads', 'Keep the header row. Each lead needs a name or company, and a mobile or an email. Lines above the header are ignored.'], head, [{ cells: LEAD_IMPORT.cols.map(c => c.example) }]))} data-testid="li-template">Download template (.xlsx)</Btn>
       {name && <span className="small muted">{t('Loaded')}: <b>{name}</b></span>}
     </div>
     <details className="imp-paste"><summary className="small">{t('Or paste rows copied from Excel, with the header row')}</summary>

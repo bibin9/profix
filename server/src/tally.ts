@@ -1,6 +1,6 @@
 /*
  * Reading a Tally export (Tally.ERP 9 and TallyPrime): Gateway of Tally › Export › Masters, format XML, "All masters".
- * Ported from the PROfix prototype (src/lib/tally.ts) for the server. The file holds groups, ledgers with their
+ * Ported from the PROfixs prototype (src/lib/tally.ts) for the server. The file holds groups, ledgers with their
  * opening balances (bill-wise for parties), stock groups, units, godowns and stock items with opening stock by
  * godown and batch. Tally writes debit balances as negative amounts and credit balances as positive ones.
  */
@@ -201,7 +201,7 @@ export const TALLY_UNITS: Record<string, string> = {
 }
 
 /*
- * 21 Dec (stationery checklist 10.5 and 10.6): past sales from Tally, so a customer's old rates show in PROfix from the
+ * 21 Dec (stationery checklist 10.5 and 10.6): past sales from Tally, so a customer's old rates show in PROfixs from the
  * first day. Read from a Day Book export (Gateway of Tally › Display › Day Book, Alt+E, XML): every Sales voucher that
  * is not cancelled or optional, with its party and its stock lines. Sales orders, credit notes and returns are left out.
  */

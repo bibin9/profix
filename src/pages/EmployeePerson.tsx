@@ -41,7 +41,7 @@ export function PersonAccess({ f, set, was, linked }: { f: EmpForm; set: Set; wa
   const has = !!was?.login
   return <div className="emp-access">
     <fieldset className="emp-block" data-testid="emp-login">
-      <label className="check"><input type="checkbox" checked={l.on} disabled={has && !mine} onChange={e => login({ on: e.target.checked, ...(e.target.checked && !has ? { email: l.email || f.email, branches: l.branches.length ? l.branches : [f.branchId] } : {}) })} data-testid="emp-login-on" /> <b>{tr('Can sign in to PROfix')}</b></label>
+      <label className="check"><input type="checkbox" checked={l.on} disabled={has && !mine} onChange={e => login({ on: e.target.checked, ...(e.target.checked && !has ? { email: l.email || f.email, branches: l.branches.length ? l.branches : [f.branchId] } : {}) })} data-testid="emp-login-on" /> <b>{tr('Can sign in to PROfixs')}</b></label>
       {has && !mine && <p className="small muted">{tf('They sign in as {role}. Only an Owner changes this sign-in.', { role: was.login!.roleName ?? '' })}</p>}
       {l.on && mine && <div className="form-grid">
         <Field label="Username" hint="A username, an email or both"><input value={l.username} onChange={e => login({ username: e.target.value.trim() })} autoComplete="off" data-testid="emp-login-username" /></Field>

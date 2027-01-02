@@ -82,7 +82,7 @@ test('a new user must choose their own password on the redesigned card', async (
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 })
 
-test('Arabic: right to left, the wordmark stays whole and reads PROfix', async ({ page }) => {
+test('Arabic: right to left, the wordmark stays whole and reads PROfixs', async ({ page }) => {
   await open(page, 'daylight', 'ar')
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
   await expect(page.getByTestId('login-tagline')).toHaveText('أعمالك، مُنجزة باحتراف.')

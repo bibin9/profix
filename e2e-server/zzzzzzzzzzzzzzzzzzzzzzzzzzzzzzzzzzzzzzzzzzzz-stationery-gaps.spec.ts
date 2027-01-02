@@ -4,12 +4,12 @@ import { addItem } from './add-item'
 import { partyTab, completeTax } from './party-helpers'
 import { startSmtpSink } from '../server/tests/smtp-sink'
 
-/* 21 Dec: the stationery wholesaler's checklist (a Tally Prime replacement). What it asked for and PROfix did not have yet:
+/* 21 Dec: the stationery wholesaler's checklist (a Tally Prime replacement). What it asked for and PROfixs did not have yet:
    - (2.2, a customer's own price for an item, is served by customer prices, BR-103, tested in its own spec);
    - 2.6 a default discount % on the customer, filled on each new sales line;
    - 1.1 a quotation delivered straight away (Deliver now), without a separate sales order step;
    - 8.4 a daily sales and collection page, 8.5 a pending delivery report;
-   - 8.8 email from PROfix with the PDF attached; 10.5 Tally sales history (old invoices and rates).
+   - 8.8 email from PROfixs with the PDF attached; 10.5 Tally sales history (old invoices and rates).
    Each is tried as every role it concerns. The file name sorts last: it adds rates and documents other specs do not expect. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
@@ -236,7 +236,7 @@ test('8.4 Daily Sales & Collection: today\'s cash and credit sales and the money
 
 test('8.5 Pending Deliveries: open order lines with stock on hand; a delivered line drops off; Warehouse sees its branch, HR none', async ({ page }) => {
   await signIn(page, 'layla')
-  // Save makes a draft (the PROfix save concept); a draft is not waiting for delivery yet
+  // Save makes a draft (the PROfixs save concept); a draft is not waiting for delivery yet
   const draft = await post(page, '/sales-orders', { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 3 }, { sku: 'BLB-09', qty: 500 }] })
   expect(draft.status).toBe('draft')
   await page.reload()
@@ -286,10 +286,10 @@ test('8.5 Pending Deliveries: open order lines with stock on hand; a delivered l
   await expect(page.getByTestId('pd-kpi-all')).toHaveCount(0)
 })
 
-test('8.8 email from PROfix: the Owner sets up the mail account; Finance emails an invoice and Sales a quotation with the PDF attached; the popup falls back to the email program when it is off', async ({ page }) => {
+test('8.8 email from PROfixs: the Owner sets up the mail account; Finance emails an invoice and Sales a quotation with the PDF attached; the popup falls back to the email program when it is off', async ({ page }) => {
   const sink = await startSmtpSink(4127)
   try {
-    // before set-up: the Email popup on an invoice opens the user's email program (Send from PROfix is not offered)
+    // before set-up: the Email popup on an invoice opens the user's email program (Send from PROfixs is not offered)
     await signIn(page, 'layla')
     const inv = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', deliver: true, riskReason: 'Regular customer, agreed by the owner', lines: [{ sku: 'LED-12', qty: 1 }] })
     await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
@@ -316,7 +316,7 @@ test('8.8 email from PROfix: the Owner sets up the mail account; Finance emails 
     await page.getByTestId('mail-enabled').check()
     await shot(page, 'sg-20-email-settings-filled')
     await page.getByTestId('mail-save').click()
-    await expect(page.getByTestId('mail-msg')).toContainText('can now be emailed from PROfix')
+    await expect(page.getByTestId('mail-msg')).toContainText('can now be emailed from PROfixs')
     await expect(page.getByTestId('mail-state')).toContainText('On · sending from sales@marwacoast.example')
     await expect(page.getByTestId('mail-password')).toHaveValue('')
     await page.getByTestId('mail-test-to').fill('layla@marwacoast.example')
@@ -325,7 +325,7 @@ test('8.8 email from PROfix: the Owner sets up the mail account; Finance emails 
     expect(sink.mails.at(-1)!.to).toContain('layla@marwacoast.example')
     await shot(page, 'sg-21-email-settings-on')
 
-    // Finance emails the invoice from PROfix
+    // Finance emails the invoice from PROfixs
     await signIn(page, 'arjun')
     await page.goto('/#/sales/invoices'); await dubai(page)
     await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().click()
@@ -360,7 +360,7 @@ test('8.8 email from PROfix: the Owner sets up the mail account; Finance emails 
     await page.goto('/#/settings/email')
     await expect(page.getByTestId('mail-save')).toHaveCount(0)
 
-    // Sales emails a quotation from PROfix; it is marked Sent
+    // Sales emails a quotation from PROfixs; it is marked Sent
     await signIn(page, 'aisha')
     const qt = await post(page, '/quotations', { customerId: 'c3', branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-06', qty: '2', unitPrice: '25' }] })
     await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })

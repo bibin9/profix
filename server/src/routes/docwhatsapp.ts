@@ -146,7 +146,7 @@ export async function docWhatsAppRoutes(app: FastifyInstance) {
       if (!waReady(await waSettings(tx, p.companyId))) throw badRequest('Save the number and switch WhatsApp on first.')
       await underLimit(tx, p)
       const open = await wroteLately(tx, p.companyId, to)
-      const nid = (await queueMessages(tx, p.companyId, [{ channel: 'WhatsApp', address: to, person: p.name, body: open ? 'This is a test message from PROfix. WhatsApp works.' : "Meta's own sample message, Hello World", template: open ? null : { name: 'hello_world', lang: 'en_US', values: [] }, by: p.userId, doc: { type: 'test', id: '', no: '', branchId: null } }]))[0]!
+      const nid = (await queueMessages(tx, p.companyId, [{ channel: 'WhatsApp', address: to, person: p.name, body: open ? 'This is a test message from PROfixs. WhatsApp works.' : "Meta's own sample message, Hello World", template: open ? null : { name: 'hello_world', lang: 'en_US', values: [] }, by: p.userId, doc: { type: 'test', id: '', no: '', branchId: null } }]))[0]!
       await audit(tx, p, 'whatsapp', 'wa_settings', p.companyId, null, { to: `+${to}`, test: true }, req.ip)
       return nid
     })

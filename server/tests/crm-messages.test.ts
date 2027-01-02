@@ -236,7 +236,7 @@ test('STOP on WhatsApp stops offers by every way; so does asking WhatsApp itself
   assert.equal(((await ok(get('/api/contacts', SAL))) as unknown as R[]).find(x => x.id === z)!.optedOut, true)
 })
 
-test('messages by hand: email at once, one sent or received outside PROfix written down, only the right people', async () => {
+test('messages by hand: email at once, one sent or received outside PROfixs written down, only the right people', async () => {
   const about = { kind: 'customer', id: party }, n = mails.length
   const r = await ok(send('/api/messages', { about, personId: imran, channel: 'Email', subject: 'Your enquiry', body: 'Dear {contact}, thank you.' }, SAL))
   assert.equal(r.status, 'sent'); assert.equal(mails.length, n + 1); assert.ok(!/List-Unsubscribe/.test(mails.at(-1)!.data), 'not an offer'); assert.ok(mails.at(-1)!.to.includes('archive@marwacoast.example'))

@@ -4,4 +4,4 @@
  * restore that was cut off by one is undone by the database.
  */
 export const maintenance = { on: false }
-export const MAINTENANCE_MESSAGE = 'PROfix is being restored from a backup. Try again in a few minutes.'
+export const MAINTENANCE_MESSAGE = 'PROfixs is being restored from a backup. Try again in a few minutes.'

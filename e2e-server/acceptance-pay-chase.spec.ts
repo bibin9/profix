@@ -61,7 +61,7 @@ test('QAF-075, 125, 126: statement and reminder on WhatsApp; final notice with s
   await signIn(page, 'aisha'); const o = await post(page, '/sales-orders', { customerId: c.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1 }] }); const r = await page.request.post(`/api/sales-orders/${o.id}/confirm`, { data: {} }); expect(r.status(), await r.text()).toBe(200)
 })
 
-test('similar places: the actions on PROfix Assist', async ({ page }) => {
+test('similar places: the actions on PROfixs Assist', async ({ page }) => {
   await home(page)
   for (const q of ["Create a quote for Corniche with last month's prices", 'Reorder low stock']) {
     await go(page, '/#/reports/assist'); await page.getByRole('button', { name: q }).first().click(); await page.waitForTimeout(1200); const b = page.locator('main .btn-primary, main .btn.primary');

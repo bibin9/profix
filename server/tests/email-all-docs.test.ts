@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { setup, login } from './helpers.js'
 import { startSmtpSink } from './smtp-sink.js'
 
-/* BR-108 (20 Dec): email from PROfix on every customer and supplier document with a PDF: sales order, delivery note,
+/* BR-108 (20 Dec): email from PROfixs on every customer and supplier document with a PDF: sales order, delivery note,
    credit note and purchase order too, with copies (Cc). Each is sent by the roles that see it, kept to their branches,
    logged on the document and in the audit trail. */
 

@@ -13,10 +13,10 @@ import { docs, payloads, settingsOf, pintAeXml, type Settings } from './einvoice
 
 /* Report step 3B (21 Dec, e-invoicing design PR 2): the connection layer, a status for every document, and Send.
    - The connection is off until Finance switches sending on, and only the test connection exists so far: it never leaves
-     PROfix, and every status it gives is marked as a test.
+     PROfixs, and every status it gives is marked as a test.
    - The ASP key is sealed on the server, shown only as its last four characters, and never written to the audit log.
    - A document is Queued while it is being handed over, Sent once the ASP has taken it, and Accepted or Rejected only on
-     the ASP's own answer to a status check. Nothing is marked Accepted by PROfix itself.
+     the ASP's own answer to a status check. Nothing is marked Accepted by PROfixs itself.
    - Each document's e-invoice ID is fixed (the UUID the XML download already carries), so a retry is the same document.
    - Send shows only for a ready document dated from go-live that has not been sent; Send again only after a rejection,
      once the document has changed; Check status only while it waits for the ASP's answer.
@@ -43,10 +43,10 @@ export function connectionView(c: ConnRow | null, s: Settings | null) {
     receiving: !!c?.receiving, receivedAt: c?.receivedAt ?? null, receiveNote: c?.receiveNote ?? null,
     sending: !!c?.sending, mode: c?.mode ?? 'manual', keyHint: c?.keyHint ?? null, keySetAt: c?.keySetAt ?? null, keySetBy: c?.keySetBy ?? null,
     testedAt: c?.testedAt ?? null, testOk: c?.testOk ?? null, testNote: c?.testNote ?? null, updatedAt: c?.updatedAt ?? null, updatedBy: c?.updatedBy ?? null,
-    // Tally's own e-invoicing sends for a company that chose TallyPrime, so PROfix itself never sends there
+    // Tally's own e-invoicing sends for a company that chose TallyPrime, so PROfixs itself never sends there
     tally: s?.asp === 'tally',
     // what stops a Send, in plain words; empty when documents can be sent
-    blocked: !s ? 'Set up e-invoicing first.' : s.asp === 'tally' ? 'TallyPrime sends your e-invoices, not PROfix.' : !s.goLive ? 'Set the go-live date in Setup first.'
+    blocked: !s ? 'Set up e-invoicing first.' : s.asp === 'tally' ? 'TallyPrime sends your e-invoices, not PROfixs.' : !s.goLive ? 'Set the go-live date in Setup first.'
       : !c?.keyEnc ? 'Save the connection key first.' : !c.sending ? 'Sending is switched off.' : '',
   }
 }
@@ -77,10 +77,10 @@ export function sendState(any: SendRow | undefined, o: { ready: boolean; beforeG
     status: row?.status ?? null, label: row ? `${STATUS_LABEL[row.status]}${row.test ? ' (test)' : ''}` : 'Not sent', test: row?.test ?? false,
     aspRef: row?.aspRef ?? null, reason: row?.reason ?? null, attempts: row?.attempts ?? 0, sentAt: row?.sentAt ?? null, decidedAt: row?.decidedAt ?? null,
     changedSinceRejection: changed,
-    // a send that got no answer: why, how often, and when PROfix tries by itself again (empty once it has stopped)
+    // a send that got no answer: why, how often, and when PROfixs tries by itself again (empty once it has stopped)
     fails: row?.fails ?? 0, lastError: row?.lastError ?? null, nextTryAt: o.connection.sending ? row?.nextTryAt ?? null : null,
     canSend: free && !row,
-    // a real provider may have refused for a reason outside PROfix (the buyer was not registered yet), so the same document can go again
+    // a real provider may have refused for a reason outside PROfixs (the buyer was not registered yet), so the same document can go again
     canSendAgain: free && own && row.status === 'rejected' && (changed || row.provider !== 'test'),
     canRetry: !o.connection.blocked && o.canPost && own && row.status === 'queued' && !row.busy,
     canCheck: o.canPost && own && (row.status === 'sent' || (row.status === 'queued' && !!o.connection.blocked && !row.busy)),
@@ -113,7 +113,7 @@ export async function eInvSendRoutes(app: FastifyInstance) {
       const before = await connOf(tx, p.companyId)
       if (b.sending) {
         if (!s) throw badRequest('Set up e-invoicing first.')
-        if (s.asp === 'tally') throw badRequest('TallyPrime sends your e-invoices, so sending from PROfix stays off.')
+        if (s.asp === 'tally') throw badRequest('TallyPrime sends your e-invoices, so sending from PROfixs stays off.')
         if (!s.goLive) throw badRequest('Set the go-live date in Setup before switching sending on.')
         if (!before?.keyEnc) throw badRequest('Save the connection key before switching sending on.')
         mustWork(before, s)
@@ -144,7 +144,7 @@ export async function eInvSendRoutes(app: FastifyInstance) {
       const place = (provider: string, env: string, c: ProviderConfig) => provider === 'test' ? 'test' : [provider, env, hostOf(c.baseUrl), c.auth === 'oauth' ? hostOf(c.tokenUrl) : ''].join('|')
       const moved = place(before.provider, before.environment, was) !== place(b.provider, environment, config)
       const other = moved || (http && JSON.stringify(was) !== JSON.stringify(config))
-      // one PROfix has stopped asking about does not hold the change for ever
+      // one PROfixs has stopped asking about does not hold the change for ever
       const waiting = moved ? (await tx.query<{ no: string }>(`SELECT doc_no AS no FROM einv_doc WHERE company_id=$1 AND NOT test AND status IN ('queued','sent') AND next_try_at IS NOT NULL ORDER BY updated_at LIMIT 1`, [p.companyId])).rows[0] : undefined
       if (waiting) throw conflict(`${waiting.no} is still waiting for an answer from ${before.name || 'the provider'}. Change the provider once it is decided.`)
       await tx.query(`UPDATE einv_connection SET provider=$2, name=$3, environment=$4, config=$5, updated_by=$6, updated_at=now()
@@ -165,7 +165,7 @@ export async function eInvSendRoutes(app: FastifyInstance) {
       const s = await settingsOf(tx, p.companyId), before = await connOf(tx, p.companyId)
       if (on) {
         if (!s) throw badRequest('Set up e-invoicing first.')
-        if (s.asp === 'tally') throw badRequest('TallyPrime handles your e-invoices, so receiving in PROfix stays off.')
+        if (s.asp === 'tally') throw badRequest('TallyPrime handles your e-invoices, so receiving in PROfixs stays off.')
         if (!before?.keyEnc) throw badRequest('Save the connection key before switching receiving on.')
         mustWork(before, s)
         if (before.provider === 'http' && !configOf(before.config).inboxPath) throw badRequest('Enter the received path in the provider\'s API details first.')
@@ -250,7 +250,7 @@ export async function eInvSendRoutes(app: FastifyInstance) {
     const q = Kind.parse(req.params)
     return withCompany(db, p.companyId, async tx => {
       if (!(await docs(tx, p, '0001-01-01', q)).length) throw notFound(q.kind === 'invoice' ? 'Invoice' : 'Credit note')
-      return (await tx.query(`SELECT to_char(a.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at, COALESCE(u.name, a.user_id, 'PROfix') AS "by", a.action, a.result, a.asp_ref AS "aspRef", a.message
+      return (await tx.query(`SELECT to_char(a.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at, COALESCE(u.name, a.user_id, 'PROfixs') AS "by", a.action, a.result, a.asp_ref AS "aspRef", a.message
         FROM einv_attempt a LEFT JOIN app_user u ON u.company_id=a.company_id AND u.id=a.user_id WHERE a.company_id=$1 AND a.kind=$2 AND a.doc_id=$3 ORDER BY a.id DESC LIMIT 50`, [p.companyId, q.kind, q.id])).rows
     })
   })
@@ -328,7 +328,7 @@ export async function eInvSendRoutes(app: FastifyInstance) {
 }
 
 const hostOf = (u: string) => { try { return new URL(u).origin } catch { return '' } }
-/** The provider's addresses, checked as every address PROfix sends to is. */
+/** The provider's addresses, checked as every address PROfixs sends to is. */
 function checked(c: ProviderConfig): ProviderConfig {
   if (!c.baseUrl) throw badRequest('Enter the provider\'s API address. It starts with https://')
   const base = checkAddress(c.baseUrl)

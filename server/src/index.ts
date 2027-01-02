@@ -71,7 +71,7 @@ setInterval(async () => {
   } catch (e) { console.error('publishing at a set time failed:', (e as Error).message) } finally { publishing = false }
 }, 30_000).unref()
 
-// Workflow Studio (23 Dec): the tasks and drafts PROfix makes by itself. Looked at every fifteen seconds; a company where nothing
+// Workflow Studio (23 Dec): the tasks and drafts PROfixs makes by itself. Looked at every fifteen seconds; a company where nothing
 // was saved since the last look is left alone. What was done is in the database, so a restart loses nothing and repeats nothing.
 let acting = false
 setInterval(async () => {

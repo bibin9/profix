@@ -180,11 +180,11 @@ test('enquiry to quotation: saved as a draft from the enquiry, then submitted it
   await page.getByTestId('enq-subject').fill('Panels for the lobby')
   await addItem(page, 'LED-12')
   await page.getByTestId('enq-save').click()
-  await page.getByTestId('enq-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('enq-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await page.getByTestId('enq-quote').click()
   // the quotation opens as a copy of the enquiry to change before it is issued (9 Dec)
   await page.getByTestId('qn-save').click()
-  // PROfix concept (20 Dec): Save makes a draft, and the message names the enquiry it came from; Submit issues it
+  // PROfixs concept (20 Dec): Save makes a draft, and the message names the enquiry it came from; Submit issues it
   await expect(toast(page)).toContainText(/Quotation QT-\S+ saved as a draft from ENQ-\S+/)
   await page.getByTestId('quote-submit').click()
   await expect(toast(page)).toContainText(/Quotation QT-\S+ submitted, valid until/)

@@ -696,7 +696,7 @@ test('UAE workforce: final settlement by reason, notice, leave and advance; post
   idx = buildIndex(d)
 })
 
-test('PROfix Assist: forecast orders what demand needs, risk ranks late payers, duplicate bills are caught, earned value flags overruns, estimate memory, questions', async () => {
+test('PROfixs Assist: forecast orders what demand needs, risk ranks late payers, duplicate bills are caught, earned value flags overruns, estimate memory, questions', async () => {
   const A = await import('../src/lib/ai')
   const d = seedData(), idx = buildIndex(d)
   const f = A.demandForecast(d)

@@ -148,7 +148,7 @@ export function PageOutput({ title, sub, tiles, groups, rows, item, note }: { ti
     <div class="groups">${groups.filter(g => g[1].length).map(([h, facts]) => `<section><h2>${esc(h)}</h2><dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${k === RICH && isRich(v) ? richHtml(v) : esc(v)}</dd>`).join('')}</dl></section>`).join('')}</div>
     ${note ? `<p><b>${esc(tx('Transactions'))}:</b> ${esc(note)}</p>` : ''}<table><thead><tr>${heads.map((h, i) => `<th${right(i)}>${h}</th>`).join('')}</tr></thead><tbody>
     ${rows.map(r => `<tr>${cells(r).map((c, i) => `<td${right(i)}>${esc(c)}</td>`).join('')}</tr>`).join('')}
-    </tbody></table><p style="color:#64748b;margin-top:14px">Printed ${esc(fmtDate(today()))} · PROfix</p></body></html>`
+    </tbody></table><p style="color:#64748b;margin-top:14px">Printed ${esc(fmtDate(today()))} · PROfixs</p></body></html>`
   const print = () => printHtml(sheet(), 'profile')
   const pdf = () => { toast('info', 'Choose "Save as PDF" as the printer to save this profile as a PDF.'); setTimeout(print, 150) }
   // Export takes every matching row, like Print: the page itself as HTML, the transactions as Excel or CSV

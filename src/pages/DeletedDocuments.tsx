@@ -29,7 +29,7 @@ export function DeletedDocuments() {
   useOnRefresh(() => void api<{ rows: Deletion[] }>('GET', '/deleted-documents').then(r => setRows(r.rows), () => undefined))
   const exportAll = () => {
     const lines = (rows ?? []).flatMap(d => d.docs.map(x => ({ cells: [d.docNo, when(d.deletedAt), d.deletedBy ?? '', d.reason, t(x.label), x.no, x.date, x.party ?? '', x.amount == null ? '' : Number(x.amount), x.currency ?? ''] })))
-    downloadBytes('profix-deleted-documents.xlsx', writeSheet('Deleted documents', [t('Deleted documents')],
+    downloadBytes('profixs-deleted-documents.xlsx', writeSheet('Deleted documents', [t('Deleted documents')],
       ['Deletion', 'When', 'By', 'Reason', 'Document', 'Number', 'Date', 'Customer or supplier', 'Amount', 'Currency'].map(h => t(h)), lines))
   }
   return <div className="page" data-testid="deleted-docs">

@@ -1,4 +1,4 @@
-/* Workflow Studio, Phase 3 step 4: tasks, and next documents prepared as drafts, that PROfix makes by itself. Once for a document, never for
+/* Workflow Studio, Phase 3 step 4: tasks, and next documents prepared as drafts, that PROfixs makes by itself. Once for a document, never for
  * what happened before it was published, never anything posted, never in the way of the document itself; seen only by those it is for.
  * Layla (Owner), Arjun (Finance), Aisha (Sales, Dubai and Abu Dhabi), Yousuf (Warehouse, Sharjah), Mariam (HR), Omar (Branch Manager, Dubai),
  * Zayd (Sales, every branch), Wael (Warehouse, Dubai). */
@@ -76,7 +76,7 @@ test('a task as soon as it happens: once, for the person and the role, with a da
   const old = await order()
   await publish('sales', [auto('pack', 'delivery_note', { roles: ['warehouse'], maker: true, due: 2 })])
   const so = await order({}, true, 'aisha')
-  assert.equal((await made(so.id)).length, 0, 'only when PROfix looks')
+  assert.equal((await made(so.id)).length, 0, 'only when PROfixs looks')
   assert.equal((await run()).made, 1); assert.equal((await run()).made, 0)
   assert.deepEqual(await made(old.id), [])
   const [a] = await mine('aisha', so.docNo), [w] = await mine('wael', so.docNo)

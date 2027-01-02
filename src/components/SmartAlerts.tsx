@@ -1,5 +1,5 @@
 /* Smart alerts (15 Dec, phase 1 of the Zia-style assistant): rule-based checks the server works out from the books for
-   the signed-in user's role and branches. No AI and no cost per use. Shown once, on PROfix Assist; the Alerts bell
+   the signed-in user's role and branches. No AI and no cost per use. Shown once, on PROfixs Assist; the Alerts bell
    points here for the kinds it does not list itself. */
 import { t as tr, tf, tAttr } from '../lib/i18n'
 import { alertText } from '../lib/alertText'

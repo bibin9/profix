@@ -8,7 +8,7 @@
 
 export interface PintIssue { field: string; message: string; fix: string }
 
-const FIX = 'This is a fault in how PROfix wrote the e-invoice, not in your data. Please report it with the document number.'
+const FIX = 'This is a fault in how PROfixs wrote the e-invoice, not in your data. Please report it with the document number.'
 const n2 = (v: number) => Math.round(v * 100) / 100
 const num = (v: string | undefined) => v === undefined ? NaN : Number(v)
 

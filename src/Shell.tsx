@@ -548,7 +548,7 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
 export function Logo({ small }: { small?: boolean }) {
   const { data } = useApp()
   return (
-    <span className="logo" role="img" aria-label="PROfix">
+    <span className="logo" role="img" aria-label="PROfixs">
       <LogoMark size={30} />
       {data.company.logo && !small && <span className="logo-co" data-testid="menu-company"><CompanyLogo logo={data.company.logo} name={data.company.name} size={34} /></span>}
       {!small && <span className="logo-text"><Wordmark height={22} /><Tagline /><span className="logo-org">{data.company.name}</span></span>}

@@ -71,11 +71,11 @@ export interface Unmatched { kind: Kind; id: string; name: string; where: string
  */
 export async function readFile(tx: Tx, companyId: string, t: TplRow, raw: unknown, choose: Record<string, string>) {
   const read = FileZ.safeParse(raw)
-  if (!read.success) throw badRequest('This is not a workflow file from PROfix, or it was changed after it was exported.')
+  if (!read.success) throw badRequest('This is not a workflow file from PROfixs, or it was changed after it was exported.')
   const f = read.data
   if (f.flow !== t.flow) throw badRequest(`This file holds ${withArticle(label(f.flow))} workflow. Open ${label(f.flow)} and import it there.`)
   let def: Override
-  try { def = parseOverride(t.flow, f.definition) } catch { throw badRequest('This is not a workflow file from PROfix, or it was changed after it was exported.') }
+  try { def = parseOverride(t.flow, f.definition) } catch { throw badRequest('This is not a workflow file from PROfixs, or it was changed after it was exported.') }
   const notes: string[] = []
   // the order of documents belongs to the company or a branch, not to a department
   if (t.scope_kind === 'department' && (def.rules?.saleOrder || def.rules?.buyOrder)) {

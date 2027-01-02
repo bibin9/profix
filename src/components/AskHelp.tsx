@@ -72,7 +72,7 @@ export function AskHelp({ here, onOpen, children }: { here: string; onOpen?: (sc
 function NoAnswer({ onOpen }: { onOpen?: (screen: string) => void }) {
   return <div className="ask-answer" data-testid="ask-none">
     <p>{t('The help has no answer to that. Try other words, such as the name of the document: invoice, return, transfer, leave.')}</p>
-    {onOpen && <p>{t('To ask about your figures, such as sales this month, use PROfix Assist.')} <button className="link" onClick={() => onOpen('reports:assist')} data-testid="ask-assist">{t('Open PROfix Assist')}</button></p>}
+    {onOpen && <p>{t('To ask about your figures, such as sales this month, use PROfixs Assist.')} <button className="link" onClick={() => onOpen('reports:assist')} data-testid="ask-assist">{t('Open PROfixs Assist')}</button></p>}
   </div>
 }
 

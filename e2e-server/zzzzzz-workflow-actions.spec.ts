@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 
-/* Workflow Studio, Phase 3 step 4: tasks, and next documents prepared as drafts, that PROfix makes by itself, on the screens. Layla
+/* Workflow Studio, Phase 3 step 4: tasks, and next documents prepared as drafts, that PROfixs makes by itself, on the screens. Layla
    (Owner) sets them up; Yousuf (Warehouse, Sharjah) gets a delivery note draft and submits it; Arjun (Finance) gets the invoice draft;
    Aisha (Sales, Dubai and Abu Dhabi) and Mariam (HR) see none of it. The standard flow is put back at the end. */
 const PW = 'Profix-e2e-2026'
@@ -20,7 +20,7 @@ const setup = async (page: Page, flow = 'sales') => { await go(page, 'settings/p
 const todo = async (page: Page) => { await go(page, 'reports/approvals'); await page.getByTestId('pa-tab-todo').click(); await expect(page.getByTestId('todo-list')).toBeVisible() }
 const wide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const open = async (page: Page) => (await api(page, 'get', '/approvals/todo?box=open')).rows as Row[]
-/** The timer of PROfix makes the tasks within about 15 seconds. */
+/** The timer of PROfixs makes the tasks within about 15 seconds. */
 const waits = (page: Page, no: string, n = 1) => expect.poll(async () => (await open(page)).filter(t => t.docNo === no).length, { timeout: 40_000, intervals: [1000] }).toBe(n)
 const order = async (page: Page, wh: string, qty: number, more: Row[] = []) => {
   const so = await api(page, 'post', '/sales-orders', { customerId: 'c1', wh, lines: [{ sku: 'MCB-32', qty, unitPrice: '60' }, ...more] })
@@ -109,8 +109,8 @@ test('Finance: the invoice of the delivery is prepared, and the services order a
   await page.getByTestId('pdraft-submit').click(); await expect.poll(async () => (await open(page)).filter(t => t.title === BILL).length, { timeout: 20_000 }).toBe(0)
 })
 
-test('Owner: what PROfix did, a branch with its own list, and no such section for a department or for customers and items', async ({ page }) => {
-  await signIn(page, 'layla'); await setup(page); await page.getByTestId('ps-auto-log').click(); await expect(page.getByTestId(`ps-auto-run-${so.docNo}`)).toContainText('Closed by itself'); await expect(page.getByTestId(`ps-auto-run-${small.docNo}`)).toContainText('Done'); await shot(page, '17-what-profix-did')
+test('Owner: what PROfixs did, a branch with its own list, and no such section for a department or for customers and items', async ({ page }) => {
+  await signIn(page, 'layla'); await setup(page); await page.getByTestId('ps-auto-log').click(); await expect(page.getByTestId(`ps-auto-run-${so.docNo}`)).toContainText('Closed by itself'); await expect(page.getByTestId(`ps-auto-run-${small.docNo}`)).toContainText('Done'); await shot(page, '17-what-profixs-did')
   await page.keyboard.press('Escape'); await page.getByTestId('ps-flow-masters').click(); await none(page, 'ps-auto-new'); await page.getByTestId('ps-flow-sales').click()
   // an earlier file may have given Abu Dhabi its own setup already: open that one, otherwise make it
   const had = (await page.getByTestId('ps-scope').locator('option').allInnerTexts()).find(x => x.includes('Branch: Abu Dhabi'))

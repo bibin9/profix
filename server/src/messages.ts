@@ -5,7 +5,7 @@
  *   again for each message just before it leaves, so an opt-out in between counts.
  * - A message counts as sent only when the mail server or WhatsApp has taken it.
  * - Messages are claimed in a short transaction and sent after, so no database lock is held while the other side answers. If
- *   PROfix stops in the middle of one, it is shown as unsure and is never sent twice by itself.
+ *   PROfixs stops in the middle of one, it is shown as unsure and is never sent twice by itself.
  * - A refusal that may pass (the server is busy or cannot be reached) is tried again after 1, 5, 30 and 120 minutes.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -151,7 +151,7 @@ export async function sendMessages(db: Db, companyId: string, only?: string): Pr
   const done = { sent: 0, refused: 0 }
   const got = await withCompany(db, companyId, async tx => {
     const mail = await mailSettings(tx, companyId), wa = await waSettings(tx, companyId), company = (await tx.query<{ name: string }>('SELECT name FROM company WHERE id=$1', [companyId])).rows[0]?.name ?? ''
-    await tx.query(`UPDATE crm_message SET status='failed', error='PROfix stopped while it was sending this one, so it may have arrived. Check before you send it again.' WHERE company_id=$1 AND status='sending' AND next_try_at <= now()`, [companyId])
+    await tx.query(`UPDATE crm_message SET status='failed', error='PROfixs stopped while it was sending this one, so it may have arrived. Check before you send it again.' WHERE company_id=$1 AND status='sending' AND next_try_at <= now()`, [companyId])
     const on = [...(mailReady(mail) ? ['Email'] : []), ...(waReady(wa) ? ['WhatsApp'] : [])]
     if (!on.length) return null
     // one runner at a time counts and claims, so two of them never go over the number a minute

@@ -14,13 +14,13 @@ import { RichText } from './RichText'
 import { fillTemplate, mailLogOnServer, mailStatusOnServer, mailTemplatesOnServer, sendDocMailOnServer, sendReportMailOnServer, type MailDocType, type MailLogRow, type TemplateVars } from '../lib/mailServer'
 
 /* BRD 20 Dec (BR-108), first step: Email beside WhatsApp on a document, with its PDF.
-   PROfix cannot send mail from the server yet (that needs the company's own mail account, BR-108), so:
+   PROfixs cannot send mail from the server yet (that needs the company's own mail account, BR-108), so:
    - on a phone or tablet the share sheet carries the PDF and the message together; the person picks their mail app;
    - on a computer the PDF downloads and the mail program opens with the address, subject and message filled in; the
      popup says to attach the downloaded PDF, because a mailto link cannot carry a file.
    onSent is called once the email was handed over, so the document can record that it went to the customer.
    21 Dec (stationery checklist 8.8, the second step): once an administrator has set up the company's mail account
-   (Settings › Email Sending), Send emails it from PROfix itself, from the company's address with the PDF attached.
+   (Settings › Email Sending), Send emails it from PROfixs itself, from the company's address with the PDF attached.
    Opening the user's own email program stays beside it. A document passes doc to allow this. */
 
 export interface EmailDraft { to: string; subject: string; body: string; attachment: string }
@@ -41,14 +41,14 @@ export function EmailButton({ draft, pdf, perm, testid, onSent, doc, vars }: { d
 export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc, vars, report }: { /** 29 Dec: a report instead of a document: its title, and its Excel file to go with the PDF */ report?: { title: string; excelName: string; excel: () => Uint8Array | null }; draft: EmailDraft; pdf?: () => string; onClose: () => void; onSent?: (to: string) => void; doc?: { type: MailDocType; id: string }; vars?: TemplateVars }) {
   useBackLayer(onClose)
   const [to, setTo] = useState(draft.to)
-  // BR-108: copies to other people at the customer or supplier (sent from PROfix only)
+  // BR-108: copies to other people at the customer or supplier (sent from PROfixs only)
   const [cc, setCc] = useState('')
-  // BR-108: who this document was emailed to before, from PROfix
+  // BR-108: who this document was emailed to before, from PROfixs
   const [sentBefore, setSentBefore] = useState<MailLogRow[]>([])
   const [subject, setSubject] = useState(draft.subject)
   const [body, setBody] = useState(draft.body)
   const [done, setDone] = useState<null | 'shared' | 'opened' | 'sent'>(null)
-  // the company's mail account, when an administrator has set it up: Send emails from PROfix
+  // the company's mail account, when an administrator has set it up: Send emails from PROfixs
   const [mail, setMail] = useState<{ ready: boolean; from: string | null } | null>(null)
   const [sending, setSending] = useState(false)
   const [sendErr, setSendErr] = useState('')

@@ -133,7 +133,7 @@ export function printTransferNote(t: Transfer, names: { from: string; to: string
     <div class="box"><h3>Vehicle and driver</h3>${esc(t.vehicle || '—')}<br>${esc(t.driver || '—')}</div></div>
     <table><thead><tr><th>#</th><th>Item</th><th class="n">Qty sent</th><th>Qty received / remarks</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="grid" style="margin-top:28px"><div class="box"><h3>Dispatched by (name, signature)</h3><br><br></div><div class="box"><h3>Received by (name, signature, date)</h3><br><br></div></div>
-    <div class="foot">Prepared in PROfix · no prices are shown on a dispatch note${PRINT_TAGLINE}</div></body></html>`
+    <div class="foot">Prepared in PROfixs · no prices are shown on a dispatch note${PRINT_TAGLINE}</div></body></html>`
   printHtml(html, 'transfer-note')
 }
 

@@ -1,4 +1,4 @@
-/* A stand-in mail server for the browser tests (21 Dec, email from PROfix): it speaks just enough SMTP for the server's
+/* A stand-in mail server for the browser tests (21 Dec, email from PROfixs): it speaks just enough SMTP for the server's
    mail client, keeps every email it is given in memory, and never sends anything anywhere. Like the AI Ask stand-in, the
    test starts it on a local port and points the company's mail account at it.
    - a password of "wrong" is refused (535), as a real server refuses a bad login;

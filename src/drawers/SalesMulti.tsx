@@ -85,7 +85,7 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
   const ready = sendingOrders.length >= 2 && !over && !adv.gap && !sale.gap
   const body = () => sendingOrders.map(id => ({ soId: id, lines: sending.filter(r => r.soId === id).map(r => ({ lineNo: r.lineNo, qty: q(r), ...(pickOn(r).length ? { batches: pickOn(r) } : {}) })) }))
   const nos = () => sendingOrders.map(id => orders.find(o => o.soId === id)?.docNo).join(', ')
-  // PROfix save concept (BR-104 stage 3): Save keeps the document as a draft; Submit posts it
+  // PROfixs save concept (BR-104 stage 3): Save keeps the document as a draft; Submit posts it
   const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: mode === 'deliver' ? 'delivery' : 'invoice', form: { multi: true, cust, picked, qty, offLines: [...offLines], date, vehicle, withGoods, adv: adv.form, ...(mode === 'invoice' ? { adj: adj.form, sale: sale.form } : {}), ...(df.dn ? { dn: df.dn } : {}), ...(sending.some(r => pickOn(r).length) ? { batches: Object.fromEntries(sending.filter(r => pickOn(r).length).map(r => [k(r), pickOn(r)])) } : {}) },
     summary: { party: idx.data.customers.find(c => c.id === cust)?.name ?? '', amount: value, date, text: nos() }, edit: draft, closeForm: fromForm }, fn)
   const save = () => mode === 'deliver'

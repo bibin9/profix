@@ -45,7 +45,7 @@ test('QAF-030 and 031: an enquiry from a campaign, then its quotation and order;
   await go(page, '/#/crm/campaigns'); await page.getByText(name).first().click(); await page.waitForTimeout(700); await shot(page, 'QAF-031-fixed-01-result'); await expect(page.locator('main')).toContainText(/Enquiries\s*1\s*Quotations\s*1\s*Orders\s*1/)
 })
 
-test('QAF-117: the sample documents on PROfix Assist are saved as drafts by the role each belongs to', async ({ page }) => {
+test('QAF-117: the sample documents on PROfixs Assist are saved as drafts by the role each belongs to', async ({ page }) => {
   await home(page); const freight = await post(page, '/suppliers', { name: `Gulf Freight ${n}`, city: 'Dubai', creditDays: 30 })
   await signIn(page, 'arjun'); await go(page, '/#/reports/assist'); await page.getByTestId('doc-sample-bill').or(page.locator('[data-testid^="doc-sample-"]').first()).first().click(); await page.getByTestId('docb-ref').fill(`SMP-${n}`); await page.getByTestId('docb-supplier').selectOption(freight.id); await shot(page, 'QAF-117-fixed-01-read')
   await page.getByTestId('doc-post').click(); await expect(page.getByTestId('pdraft-view')).toBeVisible(); await shot(page, 'QAF-117-fixed-02-bill-draft'); const no = await submit(page, 'QAF-117-fixed-03-bill'); expect((await list(page, '/purchase-bills')).some(b => b.docNo === no)).toBe(true)

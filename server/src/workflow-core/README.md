@@ -1,10 +1,10 @@
 # Workflow core
 
-The parts of Workflow Studio that know nothing about PROfix, so that another product (Superfix, a help desk, an HR system) can use the
-same engine. PROfix itself runs on this code: there is no second copy to keep in step.
+The parts of Workflow Studio that know nothing about PROfixs, so that another product (Superfix, a help desk, an HR system) can use the
+same engine. PROfixs itself runs on this code: there is no second copy to keep in step.
 
 It is a folder, not a service. It has no database, no network, no web framework and no words for the screen. It needs only `zod` and
-`decimal.js` (both MIT). A test (`tests/workflow-core.test.ts`) fails when something in here starts to import from the rest of PROfix.
+`decimal.js` (both MIT). A test (`tests/workflow-core.test.ts`) fails when something in here starts to import from the rest of PROfixs.
 
 | File | What it does |
 | --- | --- |
@@ -40,7 +40,7 @@ A refusal or "send back" needs no call: it ends the request.
 - Your own controls (permissions, stock, credit, closed periods) are checked when the document goes ahead, also after an approval. The
   core only says whether someone agreed.
 
-## What stays in PROfix
+## What stays in PROfixs
 
 `src/process/` holds what belongs to this product: its documents and steps (`model.ts`), reading facts from its tables and saving requests
 (`engine.ts`), versions and publishing (`versions.ts`), automatic tasks (`actions.ts`), messages to outside systems (`links.ts`), waiting

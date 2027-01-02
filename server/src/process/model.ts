@@ -124,8 +124,8 @@ export type FieldId = typeof FIELDS[number]['id']
 export const OPS = { number: ['gt', 'gte', 'lt', 'lte', 'between', 'empty'], yesno: ['yes', 'no'], choice: ['in', 'notIn', 'empty'] } as const
 const Num = z.number().min(-1e12).max(1e12)
 export const TestZ = z.object({
-  field: z.enum(FIELDS.map(f => f.id) as [FieldId, ...FieldId[]], 'A condition uses something PROfix does not know.'),
-  op: z.enum(['gt', 'gte', 'lt', 'lte', 'between', 'empty', 'yes', 'no', 'in', 'notIn'], 'A condition compares in a way PROfix does not know.'),
+  field: z.enum(FIELDS.map(f => f.id) as [FieldId, ...FieldId[]], 'A condition uses something PROfixs does not know.'),
+  op: z.enum(['gt', 'gte', 'lt', 'lte', 'between', 'empty', 'yes', 'no', 'in', 'notIn'], 'A condition compares in a way PROfixs does not know.'),
   value: Num.optional(), to: Num.optional(),
   /** recentTotal only: over how many days, today included */
   days: z.number().int().min(1).max(90).optional(),
@@ -219,7 +219,7 @@ export const EVENTS = [
 ] as const
 export type EventId = typeof EVENTS[number]['id']
 
-/* ---- what PROfix does by itself (Workflow Studio, Phase 3 step 4) -------------------------------------------
+/* ---- what PROfixs does by itself (Workflow Studio, Phase 3 step 4) -------------------------------------------
    One sentence each: when a document waits at a step (at once, or for so many days), make a task for someone, or prepare the
    next document as a draft with its task, or tell an outside system (process/links.ts). Chosen from these fixed lists. Nothing here
    posts, approves or pays anything. */
@@ -313,7 +313,7 @@ export const BUY_ORDERS = [
   { id: 'bill_first', label: 'Bill, then goods receipt', help: 'The supplier bill comes first and its value waits in Goods in Transit. The goods receipt moves it into stock.' },
 ] as const
 export type BuyOrder = typeof BUY_ORDERS[number]['id']
-/** What every company follows until it chooses: exactly how PROfix worked before the choice. */
+/** What every company follows until it chooses: exactly how PROfixs worked before the choice. */
 export const SALE_DEFAULT: SaleOrder[] = ['delivery_first', 'together']
 export const BUY_DEFAULT: BuyOrder[] = ['receipt_first']
 /** May an order's goods be invoiced before they go out? */
@@ -334,7 +334,7 @@ export interface Rules {
   numbering?: 'company' | 'branch'
   /** fields that must be filled, by step: { sales_order: ['customerRef'] } */
   mandatoryFields?: Record<string, string[]>
-  /** 21 Dec (client): Save makes a draft first, then Submit moves it on (PROfix concept). A step set to false here saves and
+  /** 21 Dec (client): Save makes a draft first, then Submit moves it on (PROfixs concept). A step set to false here saves and
    *  submits in one go, through the same approval flow. Steps left out keep the draft. { quotation: false } */
   draft?: Record<string, boolean>
   /** 22 Dec (client): who may delete or amend a posted document of this step (BR-105). Steps left out: the Owner and Finance.
@@ -427,14 +427,14 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'item', label: 'Item', modes: ['mandatory'], gate: 'item', locked: 'Built in: saved from the item form, or while making a document. A rule can ask for approval first.', help: {} },
     ],
   },
-  // CRM stage 2a: no approvals of its own (a quotation is approved in the sales flow); here is only what PROfix does by itself
+  // CRM stage 2a: no approvals of its own (a quotation is approved in the sales flow); here is only what PROfixs does by itself
   crm: {
     label: 'CRM',
     rules: [],
     steps: [
       { id: 'lead', label: 'Lead', modes: ['mandatory'], locked: 'Built in: a new lead is given to a salesperson (CRM Settings, lead assignment), contacted, and converted to a customer or closed.', help: {} },
       { id: 'deal', label: 'Deal', modes: ['mandatory'], locked: 'Built in: a deal moves through the stages of your pipeline until it is won or lost.', help: {} },
-      { id: 'quote', label: 'Quotation', modes: ['mandatory'], locked: 'Built in: the quotation is made and approved in the Sales flow. Here PROfix can remind before it expires.', help: {} },
+      { id: 'quote', label: 'Quotation', modes: ['mandatory'], locked: 'Built in: the quotation is made and approved in the Sales flow. Here PROfixs can remind before it expires.', help: {} },
       { id: 'care', label: 'Customer after the sale', modes: ['mandatory'], locked: 'Built in: overdue invoices, and customers who have stopped buying.', help: {} },
     ],
   },
@@ -550,7 +550,7 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
       if (t.field === 'recentTotal' && !t.days) bad(`${r.name}: enter over how many days the total is counted (1 to 90).`)
       if (t.field !== 'recentTotal' && t.days !== undefined) bad(`${r.name}: “${f.label}” is not counted over days.`)
       if (t.op === 'between' && (t.to === undefined || t.to < t.value!)) bad(`${r.name}: the range for “${f.label}” ends before it starts.`)
-      if (t.field === 'masterWhat' && t.values?.some(v => !MASTER_WHAT.some(w => w.id === v))) bad(`${r.name}: “${f.label}” names something PROfix does not know.`)
+      if (t.field === 'masterWhat' && t.values?.some(v => !MASTER_WHAT.some(w => w.id === v))) bad(`${r.name}: “${f.label}” names something PROfixs does not know.`)
       if ((t.op === 'in' || t.op === 'notIn') && !t.values?.length) bad(`${r.name}: choose at least one value for “${f.label}”.`)
     }
   }
@@ -566,7 +566,7 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     autos.add(a.id)
     if ((a.act === 'followup' || a.act === 'notify' || a.positions.includes('sales_manager')) && flow !== 'crm') bad(`“${a.title}”: follow-ups, messages and the sales manager are only for the CRM.`)
     if (t.before && !a.days) bad(`“${a.title}”: enter how many days before.`)
-    if (a.act === 'draft' && !t.draft) bad(`“${a.title}”: PROfix cannot prepare a document at this step. Make a task instead.`)
+    if (a.act === 'draft' && !t.draft) bad(`“${a.title}”: PROfixs cannot prepare a document at this step. Make a task instead.`)
     if (a.amountFrom !== undefined && !t.amount) bad(`“${a.title}”: these documents have no total to look at.`)
     if (a.partyIds?.length && !t.party) bad(`“${a.title}”: these documents have no customer or supplier.`)
   }

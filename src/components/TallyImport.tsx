@@ -72,7 +72,7 @@ function ExportSteps() {
       <li>{tfParts('Open your company in TallyPrime. Press {key}, then choose {masters}.', { key: <kbd key="k">Alt+E</kbd>, masters: <b key="m">{tx('Masters')}</b> })}</li>
       <li>{tfParts('Press {key} (Configure) and set these four:', { key: <kbd key="k">C</kbd> })}
         <dl className="tally-set">
-          {([['Type of Master', 'All Masters'], ['Export closing balance as opening balance', 'Yes'], ['Closing balance as on', tx('the day before you start in PROfix')], ['File Format', 'XML (Data Interchange)']] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          {([['Type of Master', 'All Masters'], ['Export closing balance as opening balance', 'Yes'], ['Closing balance as on', tx('the day before you start in PROfixs')], ['File Format', 'XML (Data Interchange)']] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl></li>
       <li>{tfParts('Press {esc}, then {key} to export. Tally saves a file called {file} and shows its folder.', { esc: <kbd key="e">Esc</kbd>, key: <kbd key="k">E</kbd>, file: <b key="f">Master.xml</b> })}</li>
     </ol>
@@ -163,7 +163,7 @@ export function TallyImport() {
     {step === 1 && file && t && <Section title={<span data-testid="tally-summary">{tf('2. Check: {name}', { name: t.company || file.name })}</span>} actions={<Btn size="sm" variant="ghost" icon={<ArrowLeft size={14} />} onClick={restart} data-testid="tally-back">{tx('Choose another file')}</Btn>}>
       <div className="toolbar slim imp-opts tally-opts">
         {server && <div className="tf"><span>{tx('Bring in')}</span><div className="seg" role="group" aria-label={tAttr('Bring in')}>{(['all', 'masters'] as const).map(b => <button key={b} type="button" className={bring === b ? 'on' : ''} aria-pressed={bring === b} onClick={() => setBring(b)} data-testid={`tally-bring-${b}`}>{tx(b === 'all' ? 'Masters and balances' : 'Masters only')}</button>)}</div></div>}
-        {bring === 'all' && <label className="tf"><span>{tx('Start date in PROfix')}<FieldHelp label="Start date in PROfix" hkey="start-date-in-profix" text={FIELD_HELP['start-date-in-profix']} /></span><input type="date" value={o.date} max={today()} onChange={e => setOpt({ ...opt, date: e.target.value })} data-testid="tally-date" /></label>}
+        {bring === 'all' && <label className="tf"><span>{tx('Start date in PROfixs')}<FieldHelp label="Start date in PROfixs" hkey="start-date-in-profixs" text={FIELD_HELP['start-date-in-profixs']} /></span><input type="date" value={o.date} max={today()} onChange={e => setOpt({ ...opt, date: e.target.value })} data-testid="tally-date" /></label>}
         {bring === 'all' && server && <label className="tf"><span>{tx('Branch for the balances')}</span><MasterSelect kind="branch" newOnServer noOpen value={branch} onChange={setBranch} testid="tally-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></label>}
         {!server && <label className="tf"><span>{tx('Records already here')}</span><select value={opt.mode} onChange={e => setOpt({ ...opt, mode: e.target.value as ImportOptions['mode'] })}><option value="upsert">{tx('Update them from Tally')}</option><option value="new-only">{tx('Leave them as they are')}</option></select></label>}
       </div>
@@ -195,7 +195,7 @@ export function TallyImport() {
 
     {step === 2 && done && <Section title={tx('3. Done')}>
       <div className="tally-done" data-testid="tally-done">
-        <p className="imp-done"><CheckCircle2 size={18} aria-hidden /> <b>{done.company ? tf('{name} is in PROfix.', { name: done.company }) : tx('Tally data imported.')}</b></p>
+        <p className="imp-done"><CheckCircle2 size={18} aria-hidden /> <b>{done.company ? tf('{name} is in PROfixs.', { name: done.company }) : tx('Tally data imported.')}</b></p>
         <ul className="plain tally-added">{done.parts.filter(r => r.created || r.updated).map(r => <li key={r.kind}>{tx(importDef(r.kind).label)}: {tf('{n} added', { n: r.created })}{r.updated ? `, ${tf('{n} updated', { n: r.updated })}` : ''}</li>)}</ul>
         {done.plan && done.bring === 'all' && <BalanceCheck plan={done.plan} />}
         <p className="small">{tx(done.bring === 'all' ? 'Open the Trial Balance and compare it with Tally’s on the same day. The stock, customers and suppliers should agree too.' : 'On your start date, export from Tally again and bring in Masters and balances. What is here already is not added twice.')}</p>

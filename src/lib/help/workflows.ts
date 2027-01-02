@@ -388,7 +388,7 @@ export const WORKFLOWS: Workflow[] = [
       ] },
     ] },
   { id: 'multi-company', area: 'Setup', title: 'Run several companies: sign up, switch and manage', who: 'Owner, or the platform admin',
-    intro: 'Each company (tenant) on PROfix has completely separate books: its own chart of accounts, ledgers, stock, customers, suppliers, document numbers, fiscal year, users, roles and branding. You can own several and switch between them.',
+    intro: 'Each company (tenant) on PROfixs has completely separate books: its own chart of accounts, ledgers, stock, customers, suppliers, document numbers, fiscal year, users, roles and branding. You can own several and switch between them.',
     steps: [
       { title: 'Sign up a new company', screen: 'settings:organization', clicks: [
         { do: 'On the start screen click New company, or in the app click the company button at the top right and choose Create a new company.' },
@@ -651,7 +651,7 @@ export const WORKFLOWS: Workflow[] = [
       ] },
     ] },
   { id: 'ai-bill', area: 'Money', title: 'Let the AI read a supplier bill', who: 'Finance',
-    intro: 'Instead of typing a bill, let PROfix Assist read it and prepare a draft for you to check.',
+    intro: 'Instead of typing a bill, let PROfixs Assist read it and prepare a draft for you to check.',
     steps: [
       { title: 'Read the document', screen: 'reports:assist', clicks: [
         { do: 'In Read a document, choose a sample or paste the bill text, then click Read.', see: 'The supplier, date, invoice number, lines and total are filled in for you.' },
@@ -665,7 +665,7 @@ export const WORKFLOWS: Workflow[] = [
     ],
     mistakes: ['Posting without checking. The AI prepares a draft; a person always checks it.'] },
   { id: 'smart-alerts', area: 'Money', title: 'Act on the smart alerts', who: 'Owner, Finance, Sales and Warehouse, each for their own area and branches',
-    intro: 'Smart alerts check your books every time you open PROfix Assist, with no AI and no cost, and list only what needs attention.',
+    intro: 'Smart alerts check your books every time you open PROfixs Assist, with no AI and no cost, and list only what needs attention.',
     steps: [
       { title: 'See what needs attention', screen: 'reports:assist', clicks: [
         { do: 'Click an alert in the Alerts bell, or click Quick actions at the top and type Assist.', see: 'Smart alerts list the worst first.' },

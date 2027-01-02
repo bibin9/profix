@@ -25,5 +25,5 @@ export const EMAIL_AR: Record<string, string> = {
   'due or valid-until date': 'تاريخ الاستحقاق أو الصلاحية',
   'your company': 'شركتكم',
   'the sender': 'المرسل',
-  "The company's own mail account. Once it is set up, Email on a quotation, sales order, delivery note, invoice, credit note, statement or purchase order sends it from PROfix, from your company's address, with the PDF attached.": 'حساب البريد الخاص بالشركة. بعد إعداده، يرسل زر البريد على عرض السعر أو أمر البيع أو إشعار التسليم أو الفاتورة أو الإشعار الدائن أو كشف الحساب أو أمر الشراء المستندَ من PROfix، من عنوان شركتكم، مع ملف PDF مرفقاً.',
+  "The company's own mail account. Once it is set up, Email on a quotation, sales order, delivery note, invoice, credit note, statement or purchase order sends it from PROfixs, from your company's address, with the PDF attached.": 'حساب البريد الخاص بالشركة. بعد إعداده، يرسل زر البريد على عرض السعر أو أمر البيع أو إشعار التسليم أو الفاتورة أو الإشعار الدائن أو كشف الحساب أو أمر الشراء المستندَ من PROfixs، من عنوان شركتكم، مع ملف PDF مرفقاً.',
 }

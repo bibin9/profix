@@ -1,4 +1,4 @@
-/** Items, customers and suppliers from the PROfix prototype's sample company (src/lib/seed.ts). */
+/** Items, customers and suppliers from the PROfixs prototype's sample company (src/lib/seed.ts). */
 export const SAMPLE_ITEMS: [string, string, string, string, string, string, string, string, string][] = [
   ['LED-06', 'LED Panel 6W', '100001', 'PCS', 'Lighting', 'Indoor Lighting', '14', '24', '15'],
   ['LED-12', 'LED Panel 12W', '100002', 'PCS', 'Lighting', 'Indoor Lighting', '22', '38', '10'],

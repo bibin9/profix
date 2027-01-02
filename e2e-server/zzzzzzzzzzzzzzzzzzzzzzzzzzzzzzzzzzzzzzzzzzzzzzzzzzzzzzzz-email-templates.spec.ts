@@ -4,7 +4,7 @@ import { forgetBranches } from './branch-memory'
 /* BR-108 point 6 (20 Dec): Settings › Email Sending › Message templates. The Owner writes the company's own subject and
    message for tax invoices, with fields from the document; the preview fills them with sample values. Finance's Email
    popup on an invoice then starts with that wording, filled from the invoice. Finance cannot open or
-   change them. Back to standard restores PROfix's wording. Screenshots to SHOTS_DIR. */
+   change them. Back to standard restores PROfixs' wording. Screenshots to SHOTS_DIR. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }) }

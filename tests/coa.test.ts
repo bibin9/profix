@@ -123,6 +123,6 @@ test('a ledger or a sub-group moves to a group of any nature; the statements fol
   assert.ok(balanced())
   // refused: a bank outside assets, and a kept balance under income or expense; from asset to liability is fine
   assert.throws(() => updateAccount(d, '1110', { groupId: 'g-loans' }), /bank or cash/)
-  assert.throws(() => updateAccount(d, '1200', { groupId: 'g-indirect-exp' }), /balance PROfix keeps/)
+  assert.throws(() => updateAccount(d, '1200', { groupId: 'g-indirect-exp' }), /balance PROfixs keeps/)
   updateAccount(d, '1410', { groupId: 'g-duties' }); assert.equal(d.accounts.find(a => a.code === '1410')!.type, 'Liability'); assert.ok(balanced())
 })

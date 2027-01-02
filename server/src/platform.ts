@@ -1,7 +1,7 @@
 import { forbidden, type Principal } from './access.js'
 
 /**
- * Platform admins (1 Jan 2027): the people who run the PROfix server, not a role of a company. They are named only on the host,
+ * Platform admins (1 Jan 2027): the people who run the PROfixs server, not a role of a company. They are named only on the host,
  * in PLATFORM_ADMINS, as "company id:user id" separated by commas (for example "marwa:u-admin"). Ids, not emails: a company's
  * Owner can give a user any email, but never an id of another company. Not set: there is no platform admin.
  */

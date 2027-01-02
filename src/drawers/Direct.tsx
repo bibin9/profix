@@ -65,7 +65,7 @@ export function ReceiptNew({ customerId, invoiceIds, draft, start }: { customerI
     // allocate to the ticked invoices (or all open ones), oldest first, as far as the amount goes
     // the ticked invoices (or all open ones) oldest first as far as the amount goes, or the amounts typed per invoice
     const allocations = plan.rows.map(r => ({ invoiceId: r.id, amount: r.amount }))
-    // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit records the receipt
+    // PROfixs save concept (BR-104 stage 3): Save keeps a draft; Submit records the receipt
     void serverAct(() => asDraft({ docType: 'receipt', form: { cust, branchId, bank, date, ref, ticked, amt: shown, asAdvance, typed, onAccount }, summary: { party: idx.customers.get(cust)?.name ?? '', amount, date, text: [ref.trim(), onAccount ? 'On account' : plan.rows.map(r => docs.find(x => x.id === r.id)?.no).filter(Boolean).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
       () => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations, ...(allocations.length ? {} : { branchId }) })), r => onAccount ? tf('Receipt {no} recorded on account.', { no: r.docNo }) : `Receipt ${r.docNo} recorded against the customer's invoices.`).then(async r => { if (r) { await att.uploadTo('customer_receipt', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })
   }

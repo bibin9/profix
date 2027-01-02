@@ -9,7 +9,7 @@ import { usePages } from '../components/PagedRows'
 import { opensWaiting } from '../lib/openDoc'
 import { finishTodoOnServer, todosOnServer, type TodoRow } from '../lib/process'
 
-/** My Tasks, To do (Workflow Studio, Phase 3 step 4): what PROfix asked this person to do. The document or its prepared draft opens from
+/** My Tasks, To do (Workflow Studio, Phase 3 step 4): what PROfixs asked this person to do. The document or its prepared draft opens from
  *  the row; a task closes by itself when the document moves on, or when someone it is for says it is done. */
 export function TodoList({ words, late, onOpen }: { words: string[]; late: boolean; /** how many are open, for the tab */ onOpen: (n: number) => void }) {
   const { idx, serverAct, busy, openDrawer, toast } = useApp()
@@ -28,7 +28,7 @@ export function TodoList({ words, late, onOpen }: { words: string[]; late: boole
       <button aria-pressed={!closed} className={closed ? '' : 'on'} onClick={() => setClosed(false)} data-testid="todo-open">{tx('Open')}</button><button aria-pressed={closed} className={closed ? 'on' : ''} onClick={() => setClosed(true)} data-testid="todo-closed">{tx('Done lately')}</button></div>
     <div className="card table-card pa-stack" data-testid="todo-list">
       {!rows ? <p className="small muted" style={{ padding: 14 }}>{tx('Loading…')}</p>
-        : !rows.length ? <EmptyState title={closed ? 'Nothing here' : 'Nothing to do'}>{tx(closed ? 'Tasks that were done, or closed by themselves, appear here.' : 'What PROfix asks you to do appears here, and in the bell at the top.')}</EmptyState>
+        : !rows.length ? <EmptyState title={closed ? 'Nothing here' : 'Nothing to do'}>{tx(closed ? 'Tasks that were done, or closed by themselves, appear here.' : 'What PROfixs asks you to do appears here, and in the bell at the top.')}</EmptyState>
         : !shown.length ? <EmptyState title="Nothing matches these filters">{tx('Change the search or the filters to see more.')}</EmptyState>
         : <table className="dt dt-stack" data-testid="todo-table"><thead><tr><th>{tx('Task')}</th><th>{tx('Document')}</th><th>{tx('Branch')}</th><th>{tx('For')}</th><th>{tx(closed ? 'Status' : 'Due')}</th><th className="sticky-r" /></tr></thead>
           <tbody>{pages.rows.map(r => { const doc = docOf(r); return <tr key={r.id} data-testid={`todo-row-${r.docNo}`}>

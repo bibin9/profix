@@ -56,7 +56,7 @@ test('balances on the start date: a new warehouse without leaving, checked again
   await page.getByTestId('tally-part-opening-stock').scrollIntoViewIfNeeded(); await shot(page, '06-check-stock-lines')
   await page.setViewportSize(PHONE); await noSpill(page); await inside(page); await page.getByTestId('tally-steps').scrollIntoViewIfNeeded(); await shot(page, '05-check-phone'); await page.getByTestId('tally-totals').scrollIntoViewIfNeeded(); await shot(page, '06-check-phone-balances'); await page.getByTestId('tally-run').scrollIntoViewIfNeeded(); await shot(page, '07-check-phone-import'); await page.setViewportSize(DESK)
   await page.getByTestId('tally-run').click()
-  await expect(page.getByTestId('tally-done')).toContainText(`${TALLY} is in PROfix.`)
+  await expect(page.getByTestId('tally-done')).toContainText(`${TALLY} is in PROfixs.`)
   await shot(page, '08-done'); await page.setViewportSize(PHONE); await noSpill(page); await shot(page, '08-done-phone'); await page.setViewportSize(DESK)
   await page.getByTestId('tally-open-tb').click(); await expect(page.getByText('Emirates NBD').first()).toBeVisible(); await shot(page, '09-trial-balance')
   const tb = (await get(page, '/trial-balance')).rows as Row[], of = (x: string) => { const r = tb.find(a => a.name === x)!; return Number(r.debit) - Number(r.credit) }

@@ -115,7 +115,7 @@ test('Owner: Settings › Deleted Documents lists the deletion with all five; th
   await d.getByTestId('dd-close').click()
   const dl = page.waitForEvent('download')
   await page.getByTestId('dd-export').click()
-  expect((await dl).suggestedFilename()).toBe('profix-deleted-documents.xlsx')
+  expect((await dl).suggestedFilename()).toBe('profixs-deleted-documents.xlsx')
 })
 
 test('Owner: only the invoice goes; the order and its delivery stay, and the order can be invoiced again', async ({ page }) => {

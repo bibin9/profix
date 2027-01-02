@@ -51,7 +51,7 @@ const S = (n: number | Decimal) => r2(D(n)).toFixed(2)
 const dsum = (xs: (number | string)[]) => xs.reduce<Decimal>((t, x) => t.plus(D(x)), D(0))
 
 interface SalesRow { date: string; voucherNo: string; partyId: string; partyName: string; sku: string; itemName: string; qty: string; unit: string; rate: string; discount: string; amount: string }
-/** Match a Day Book's sales to PROfix customers and items by name; what does not match is listed, never guessed. */
+/** Match a Day Book's sales to PROfixs customers and items by name; what does not match is listed, never guessed. */
 async function planSales(tx: Tx, p: Principal, t: TallySalesFile) {
   const parties = new Map((await tx.query<{ id: string; name: string }>(`SELECT id, name FROM party WHERE company_id=$1 AND kind='customer'`, [p.companyId])).rows.map(r => [lc(r.name), r.id]))
   const items = (await tx.query<{ sku: string; name: string; old: string | null }>('SELECT sku, name, old_code AS old FROM item WHERE company_id=$1', [p.companyId])).rows
@@ -71,12 +71,12 @@ async function planSales(tx: Tx, p: Principal, t: TallySalesFile) {
     }
   }
   if (!t.sales.length) errors.push('No sales vouchers were found in this file. Export the Day Book (Display › Day Book) for the period, not the masters.')
-  else if (!rows.length) errors.push('None of the sales lines match a customer and an item in PROfix. Import the Tally masters first (customers and items), then this file.')
+  else if (!rows.length) errors.push('None of the sales lines match a customer and an item in PROfixs. Import the Tally masters first (customers and items), then this file.')
   if (undated) warnings.push(`${undated} voucher(s) without a date are left out.`)
   const total = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0)
   const some = (m: Map<string, number>) => [...m.keys()].slice(0, 8).join(', ') + (m.size > 8 ? ', …' : '')
-  if (noParty.size) warnings.push(`${total(noParty)} line(s) left out: customer not in PROfix (${some(noParty)}).`)
-  if (noItem.size) warnings.push(`${total(noItem)} line(s) left out: item not in PROfix (${some(noItem)}).`)
+  if (noParty.size) warnings.push(`${total(noParty)} line(s) left out: customer not in PROfixs (${some(noParty)}).`)
+  if (noItem.size) warnings.push(`${total(noItem)} line(s) left out: item not in PROfixs (${some(noItem)}).`)
   if (t.skipped.cancelled) warnings.push(`${t.skipped.cancelled} cancelled or optional voucher(s) left out.`)
   const dates = rows.map(r => r.date).sort()
   return {
@@ -192,7 +192,7 @@ async function plan(tx: Tx, p: Principal, t: TallyFile, b: ImportInT) {
     const match = name === 'profit & loss a/c' ? byPurpose('retained') : name === 'cash' ? byPurpose('cash') : accByName.get(name)
     const taken = !!match?.purpose && DOC_ONLY.has(match.purpose), known = taken ? accByName.get(`${name} (tally)`) : match
     const label = taken ? `${l.name} (Tally)` : l.name
-    if (taken && root) warnings.push(`${l.name}: PROfix keeps an account of this name from your documents, so the Tally ledger comes in as ${label}.`)
+    if (taken && root) warnings.push(`${l.name}: PROfixs keeps an account of this name from your documents, so the Tally ledger comes in as ${label}.`)
     if (known && !known.active && l.opening && !mastersOnly) errors.push(`${known.code} ${known.name} is inactive. Make it active in the Chart of Accounts first.`)
     if (!root && !known) { warnings.push(`${l.name}: group "${l.parent}" is not a Tally group we know; left out.`); continue }
     if (!known) newAccounts.push({ name: label, type: root!.type, bank: !!root!.bank, group: l.parent || l.root, under: groupFor(l.parent, l.root) })
@@ -454,7 +454,7 @@ export async function importRoutes(app: FastifyInstance) {
   /*
    * 21 Dec (stationery checklist 10.5, 10.6): past sales from a Tally Day Book export, kept as read-only history for
    * Customer Last Rates and price history. Customers and items are matched by name (an item also by its old code, the
-   * Tally alias); a line whose customer or item is not in PROfix is left out and listed. Nothing is posted.
+   * Tally alias); a line whose customer or item is not in PROfixs is left out and listed. Nothing is posted.
    */
   const readSales = (xml: string) => { try { return readTallySales(xml) } catch (e) { throw badRequest((e as Error).message) } }
   const SalesIn = z.object({ xml: z.string().min(20).max(30_000_000) })

@@ -1,4 +1,4 @@
-/* PROfix design system (UX review 11 Dec, design points D1 to D16: "make it same").
+/* PROfixs design system (UX review 11 Dec, design points D1 to D16: "make it same").
    One place for the colours, type sizes, spacing, cards and buttons that Home and every module page share.
 
    Direction: calm white cards everywhere, with ONE solid headline tile per page (the first figure), in the brand colour.
@@ -161,7 +161,7 @@ html.dark .seg-btn.on { color: var(--text); }
 
 .st-name { display: none; }
 
-/* ---------- D15 and D16: the phone's top bar. The full PROfix name, and the branch and search share one row ---------- */
+/* ---------- D15 and D16: the phone's top bar. The full PROfixs name, and the branch and search share one row ---------- */
 .mob-logo .wordmark { color: var(--navy); }
 html.dark .mob-logo .wordmark { color: var(--text); }
 @media (max-width: 760px) {

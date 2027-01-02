@@ -48,6 +48,6 @@ export interface AiUsage { month: string; used: number; questions: number; bills
 export const aiUsageOnServer = () => api<AiUsage>('GET', '/ai/usage')
 
 let focusOn: string | null = null
-/** Open PROfix Assist on one alert (the Alerts bell): the Smart alerts card scrolls to it once loaded. */
+/** Open PROfixs Assist on one alert (the Alerts bell): the Smart alerts card scrolls to it once loaded. */
 export const focusAlert = (rule: string) => { focusOn = rule }
 export const takeAlertFocus = () => { const h = focusOn; focusOn = null; return h }

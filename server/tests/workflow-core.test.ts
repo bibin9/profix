@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { afterApproval, allApprovers, approvers, groupHolds, holds, isLate, lateAt, mine, openSides, remindersDue, stageOf, workedMs, type Calendar, type Delegation, type Group, type Op, type People, type Request, type Rule, type Step, type Value } from '../src/workflow-core/index.js'
 
 const DIR = join(import.meta.dirname, '../src/workflow-core')
-test('nothing of PROfix in it: only its own files, zod and decimal.js; no database, network or clock of its own words', () => {
+test('nothing of PROfixs in it: only its own files, zod and decimal.js; no database, network or clock of its own words', () => {
   const files = readdirSync(DIR).filter(f => f.endsWith('.ts')); assert.ok(files.length >= 4)
   for (const f of files) { const s = readFileSync(join(DIR, f), 'utf8')
     for (const [, from] of s.matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)) assert.match(from!, /^(\.\/[a-z]+\.js|zod|decimal\.js)$/, `${f} imports ${from}`)

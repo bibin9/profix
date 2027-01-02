@@ -142,7 +142,7 @@ export function GRNNew({ supplierId, draft, start }: { supplierId?: string; draf
   // Workflow Studio 2A: a branch that takes the bill first receives nothing before it
   const alone = receivesAlone(idx.data, idx.whs.get(wh)?.branchId)
   const ready = !!sup && !!wh && lines.some(l => l.sku && l.qty > 0) && alone && !landed.gap && !gap
-  // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit brings the stock in
+  // PROfixs save concept (BR-104 stage 3): Save keeps a draft; Submit brings the stock in
   const save = () => void serverAct(() => asDraft({ docType: 'grn', form: { sup, wh, dn, lines, landed: landed.value }, summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: net, date: today(), text: [dn.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
     () => goodsReceiptOnServer({ supplierId: sup, wh, deliveryNote: dn, extra: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, lot: l.lot, ...lineDesc(l) })), landed: landed.value })),
     r => `Goods received into ${idx.whs.get(wh)?.name} (${r.docNo}).${landedSaid(r.landed)} Bill them from the receipt when the supplier's invoice comes.`)
@@ -220,7 +220,7 @@ export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: s
   const over = sending.find(r => q(r) > Number(r.toReceive) + 1e-9 || q(r) < 0)
   const gap = lotGap(idx.data, idx.items, sending.map(r => ({ sku: r.sku, qty: q(r), lot: lots[k(r)], on: r.docNo })))
   const ready = picked.length > 0 && sending.some(r => q(r) > 0) && !over && !gap && !landed.gap
-  // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit brings the stock in
+  // PROfixs save concept (BR-104 stage 3): Save keeps a draft; Submit brings the stock in
   const save = () => void serverAct(() => asDraft({ docType: 'grn', form: { multi: true, sup, picked, offLines: [...offLines], qty, lots, dn, landed: landed.value },
     summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: value, date: today(), text: [dn.trim(), [...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id), closeForm: fromForm }, () => multiReceiptOnServer({ deliveryNote: dn, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), ...(lots[k(r)]?.batch ? { batch: lots[k(r)]! } : {}) })), landed: landed.value })),
     r => `Goods received into ${first?.whName ?? ''} (${r.docNo}) against ${[...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')}.${landedSaid(r.landed)}`)
@@ -378,7 +378,7 @@ export function DirectReturnNew({ kind, partyId, draft, start }: { kind: 'prn' |
   const ready = !!party && !!wh && reason.trim().length >= 3 && lines.some(l => l.sku && l.qty > 0) && !gap
   const save = () => {
     const ls = lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax && taxOk(l.tax) ? { tax: l.tax } : {}), ...lineDesc(l) }))
-    // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit posts the return (or raises its return request)
+    // PROfixs save concept (BR-104 stage 3): Save keeps a draft; Submit posts the return (or raises its return request)
     const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: prn ? 'purchase_return' : 'credit_note', form: { party, wh, reason, warranty, lines, cc, adj: adj.form }, summary: { party: (prn ? idx.data.suppliers : idx.data.customers).find(x => x.id === party)?.name ?? '', amount: sum.total, date: today(), text: [reason.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, fn)
     if (prn) void serverAct(() => keep(() => directPurchaseReturnOnServer({ costCentre: cc || undefined, supplierId: party, wh, reason, warranty, lines: ls, ...adj.sent })),
       r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}. ${fmtAED(Number(r.refundDue))} is held with the supplier to set against their bills.`)
@@ -478,7 +478,7 @@ function SOInvoiceEditForm({ so, flow, onDone, draft, start }: { so: SalesOrder;
   const adv = useAdvancePick({ customerId: so.customerId, soIds: [so.id], branchId: idx.whs.get(so.wh)?.branchId ?? '', date: today(), total: sum.total, initial: start?.adv })
   const sale = useSalePay({ withType: true, total: round2(sum.total - adv.used), foreign: !!so.fx, initial: start?.sale })
   const ready = !over && net > 0 && !adv.gap && !sale.gap
-  // 22 Dec (PROfix save concept): kept as a draft; Submit raises the invoice
+  // 22 Dec (PROfixs save concept): kept as a draft; Submit raises the invoice
   const post = () => void serverAct(() => asDraft({ docType: 'invoice', form: { from: 'so', fromId: so.id, mode: 'inv', inv: { qty, price, desc, gone, extra, adv: adv.form, sale: sale.form, adj: adj.form, ...(start?.dn ? { dn: start.dn } : {}), ...(withGoods ? { withGoods, ...picksOn() } : {}) }, shown: [...rows, ...extra].map((r, i) => { const q = 'lineNo' in r ? qOf(r) : r.qty; const batches = 'lineNo' in r ? pickOn(r) : fitPick(r.batches, r.qty, so.wh); return { sku: r.sku, qty: q, price: q ? round2(nets[i] / q) : 0, ...(batches.length ? { batches } : {}) } }).filter(l => l.sku && l.qty > 0) }, edit: draft, over: !draft,
     summary: { party: idx.customers.get(so.customerId)?.name ?? '', amount: sum.total, date: today(), text: [so.no, ...(start?.dn ? [start.dn.no] : []), [...rows.map(r => ({ sku: r.sku, qty: qOf(r) })), ...extra].filter(l => l.sku && l.qty > 0).map(l => `${l.qty} × ${l.sku}`).join(', ')].join(' · ') } }, () => invoiceSOEditedOnServer(so.id, today(), rows.map(r => ({ lineNo: r.lineNo, qty: qOf(r), ...(price[r.lineNo] !== undefined ? { price: pOf(r) } : {}), ...(desc[r.lineNo] ? { description: desc[r.lineNo] } : {}), batches: pickOn(r) })),
     extra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineDesc(l), batches: fitPick(l.batches, l.qty, so.wh) })), start?.dn?.id, adv.body, adj.sent, withGoods, { saleType: sale.saleType, payment: sale.body })),
@@ -540,7 +540,7 @@ export function DNNew({ customerId, fromQuote, draft, start }: { customerId?: st
   const ready = !!cust && !!wh && stockLines.length > 0 && alone && !short.some(x => x.stops)
   // 26 Dec: nothing new goes out to a customer frozen for not paying
   const stopped = !!cust && !draft?.amend && frozen(idx.data, cust)
-  // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit sends the goods out
+  // PROfixs save concept (BR-104 stage 3): Save keeps a draft; Submit sends the goods out
   const save = () => void serverAct(() => asDraft({ docType: 'delivery', form: { ...(quote ? { fromQuote: quote.id } : {}), cust, wh, date, vehicle, ref, lines, cc, adj: adj.form }, summary: { party: idx.data.customers.find(x => x.id === cust)?.name ?? '', amount: net, date, text: [quote?.no, vehicle.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
     () => deliveryNoteOnServer({ costCentre: cc || undefined, customerId: cust, wh, date, vehicle, customerRef: ref, ...(quote ? { quotationId: quote.id } : {}), docDisc: adj.docDisc, roundOff: adj.roundOff, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, disc: l.disc, uom: l.uom, mix: l.mix, desc: l.desc, tax: l.tax, ...(l.cc ? { cc: l.cc } : {}), batches: fitPick(l.batches, l.qty, wh) })) })),
     r => quote ? `Delivery note ${r.docNo} posted from quotation ${quote.no}: the goods left ${idx.whs.get(wh)?.name}. ${quote.no} is accepted; invoice the goods from order ${r.soNo} when you are ready.`

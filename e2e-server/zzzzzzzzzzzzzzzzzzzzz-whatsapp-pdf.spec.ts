@@ -151,7 +151,7 @@ test('quotation, Sales: the quotation PDF goes with the message', async ({ page 
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('8')
   await page.getByTestId('qn-save').click()
-  await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('quote-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ submitted/)
   const q = (await apiGet<Row[]>(page, '/quotations')).find(x => x.customerId === cust.id || x.customerName === cust.name)!
   await expect(page.getByTestId('quote-wa')).toBeVisible()

@@ -244,7 +244,7 @@ export function trialDaysLeft(t: Tenant, today = iso(new Date())) {
 export function accessBlock(t: Tenant | undefined): string | null {
   if (!t) return 'This company does not exist.'
   if (t.status === 'suspended') return t.suspendedReason || 'This company is suspended.'
-  const left = trialDaysLeft(t); if (left != null && left < 0) return 'The free trial has ended. Choose a plan to keep using PROfix.'
+  const left = trialDaysLeft(t); if (left != null && left < 0) return 'The free trial has ended. Choose a plan to keep using PROfixs.'
   return null
 }
 export const monthlyRevenue = (list: Tenant[]) => list.filter(t => t.status === 'active').reduce((n, t) => n + PLAN_PRICE[t.plan], 0)

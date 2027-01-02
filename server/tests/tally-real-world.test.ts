@@ -55,7 +55,7 @@ test('masters only: everything is added and nothing is posted; the balances come
   const eq0 = await bal('Opening Balance Equity')
   const p2 = (await post('/api/import/tally/preview', { xml: x, ...opts })).json()
   assert.deepEqual(p2.errors, [])
-  for (const w of [/Partly On Account LLC.*2,000\.00 comes in as an advance/, /Lump Sum Trading.*800\.00 comes in as one open amount/, /Door Lock: Tally shows -5/, /Inventory: PROfix keeps an account of this name/]) assert.ok(p2.warnings.some((t: string) => w.test(t)), String(w) + JSON.stringify(p2.warnings))
+  for (const w of [/Partly On Account LLC.*2,000\.00 comes in as an advance/, /Lump Sum Trading.*800\.00 comes in as one open amount/, /Door Lock: Tally shows -5/, /Inventory: PROfixs keeps an account of this name/]) assert.ok(p2.warnings.some((t: string) => w.test(t)), String(w) + JSON.stringify(p2.warnings))
   const r2 = await post('/api/import/tally', { xml: x, ...opts })
   assert.equal(r2.statusCode, 200, r2.body)
   assert.equal(r2.json().counts.newCustomers, 0) // the masters are reused, not doubled

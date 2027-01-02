@@ -54,7 +54,7 @@ export const differs = (r: EdRow) => !(r.ed.starter === r.ed.business && r.ed.bu
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const cell = (v: boolean | string) => v === true ? '<td class="y">✓</td>' : v === false ? '<td class="n">–</td>' : `<td class="t">${esc(v)}</td>`
 /** A one-page sheet for clients: print it or save it as PDF. */
-export function editionSheetHtml(product = 'PROfix') {
+export function editionSheetHtml(product = 'PROfixs') {
   const groups = editionGroups()
   const th = `<tr><th></th>${EDITIONS.map(e => `<th>${e.name}</th>`).join('')}</tr>`
   const tables = groups.map(g => `<table><thead><tr class="g"><th colspan="4">${esc(g.label)}</th></tr>${th}</thead><tbody>` + g.rows.map(r => `<tr${differs(r) ? ' class="d"' : ''}><td>${r.ai ? '<span class="ai">AI</span> ' : ''}${esc(r.label)}${indNames(r.inds) ? ` <span class="ind">${esc(indNames(r.inds))}</span>` : ''}</td>${cell(r.ed.starter)}${cell(r.ed.business)}${cell(r.ed.enterprise)}</tr>`).join('') + '</tbody></table>').join('')

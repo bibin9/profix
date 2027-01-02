@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 import http from 'node:http'
 
 /* Smart alerts (phase 1, free, no AI) and AI Ask (phase 2, paid add-on, off by default), 15 Dec.
-   - PROfix Assist: Smart alerts for the user's role and branches; a line opens a side panel; Open the report
+   - PROfixs Assist: Smart alerts for the user's role and branches; a line opens a side panel; Open the report
      only when the user can open it; the Alerts bell lists the new kinds and brings you to the card.
    - Settings › Smart Alerts & AI Ask (once in the menu): Save shows only after a change; On stays off until a key exists;
      the key is never shown again; the monthly cap stops questions.
@@ -88,7 +88,7 @@ test('setup (owner): an invoice 100 days overdue (Dubai), one sold below cost (D
   await post(page, `/purchase-orders/${po.id}/confirm`, {}); await post(page, `/purchase-orders/${po.id}/receive`, {})
 })
 
-test('Owner: Smart alerts on PROfix Assist, worst first, area chips, a line opens a side panel, Open the report, Settings', async ({ page }) => {
+test('Owner: Smart alerts on PROfixs Assist, worst first, area chips, a line opens a side panel, Open the report, Settings', async ({ page }) => {
   await signIn(page, 'layla')
   await assist(page)
   const list = page.getByTestId('sa-list')
@@ -263,7 +263,7 @@ test('Owner: the branch chosen at the top narrows the alerts (Sharjah: the bill,
 test('HR: only the staff document expiries (26 Dec), nothing of sales, stock or finance; the page still works', async ({ page }) => {
   await signIn(page, 'mariam')
   await fresh(page, '/#/reports/assist')
-  await expect(page.getByRole('heading', { name: 'PROfix Assist' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'PROfixs Assist' })).toBeVisible()
   await expect(page.getByTestId('sa-list').or(page.getByTestId('sa-empty')).first()).toBeVisible()
   for (const id of ['overdueInvoices', 'billsDue', 'lowMargin', 'unusualExpenses', 'cashFlow', 'latePayers', 'shortStock', 'licenceExpiry', 'batchExpiry', 'quoteExpiry', 'lcExpiry']) await expect(page.getByTestId(`sa-${id}`), id).toHaveCount(0)
   await shot(page, 'a-18-hr-assist', true)

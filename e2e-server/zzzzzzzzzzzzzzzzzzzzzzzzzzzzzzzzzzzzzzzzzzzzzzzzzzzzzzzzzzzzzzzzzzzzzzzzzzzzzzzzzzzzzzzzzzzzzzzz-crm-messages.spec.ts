@@ -51,7 +51,7 @@ test('before email and WhatsApp are set up: it says so, and WhatsApp opens in th
   await expect(page.getByTestId('msgs-lead')).toContainText('Opened in WhatsApp'); await expect(page.getByTestId('msgs-lead')).toContainText(`Hello Bilal ${T}`)
   // the lead was contacted
   expect((await get('/leads') as unknown as R[]).find(x => x.id === lead.id)!.status).toBe('Contacted')
-  // one that came by email outside PROfix is written down
+  // one that came by email outside PROfixs is written down
   await page.getByTestId('msg-note').click(); await expect(page.getByTestId('msg-save')).toBeDisabled(); await page.getByTestId('msg-channel').selectOption('Email'); await page.getByTestId('msg-subject').fill('Your offer'); await page.getByTestId('msg-body').fill('Sunday 11 is fine.'); await shot(page, 'note-an-email-received'); await page.getByTestId('msg-save').click(); await toast(page, 'Written down')
   await expect(page.getByTestId('msgs-lead').getByTestId('msg-in')).toContainText('Sunday 11 is fine.'); await page.getByTestId('msgs-lead').scrollIntoViewIfNeeded(); await shot(page, 'lead-with-messages')
 })
@@ -60,7 +60,7 @@ test('Owner connects WhatsApp and prepares the templates; a sales person sees ne
   await put('/settings/mail', { enabled: true, host: '127.0.0.1', port: 4198, secure: false, username: 'sales@marwacoast.example', password: 'app-password', fromName: 'Marwa Coast', fromEmail: 'sales@marwacoast.example', replyTo: '', bcc: '' })
   await signIn(page, 'layla'); await open(page, 'settings/whatsapp'); await expect(page.getByTestId('was-state')).toContainText('Off'); await expect(page.getByTestId('was-save')).toBeDisabled()
   await page.getByTestId('was-phone').fill(PHONE); await page.getByTestId('was-waba').fill('10987654321'); await page.getByTestId('was-token').fill('wrong-token-that-is-long-enough'); await page.getByTestId('was-secret').fill(WA_SECRET); await page.getByTestId('was-on').check()
-  await page.getByTestId('was-save').click(); await toast(page, /did not accept the access token/); await page.getByTestId('was-token').fill(WA_TOKEN); await page.getByTestId('was-save').click(); await toast(page, 'Connected: PROfix sends from')
+  await page.getByTestId('was-save').click(); await toast(page, /did not accept the access token/); await page.getByTestId('was-token').fill(WA_TOKEN); await page.getByTestId('was-save').click(); await toast(page, 'Connected: PROfixs sends from')
   await expect(page.getByTestId('was-state')).toContainText('+97145550100'); await expect(page.getByTestId('was-hook')).toContainText('/api/public/whatsapp'); await expect(page.locator('body')).not.toContainText(WA_TOKEN); await shot(page, 'whatsapp-settings', true)
   await open(page, 'crm/settings'); await page.getByTestId('crm-tab-templates').click(); await page.getByTestId('tpl-new').click(); await expect(page.getByTestId('tpl-save')).toBeDisabled()
   await page.getByTestId('tpl-name').fill(`Thanks ${T}`); await page.getByTestId('tpl-subject').fill('Thank you, {contact}'); await page.getByTestId('tpl-body').fill('Dear {contact},\n\nThank you for your visit.\n\n{user}, {company}'); await shot(page, 'new-message-template'); await page.getByTestId('tpl-save').click(); await toast(page, 'Template saved')

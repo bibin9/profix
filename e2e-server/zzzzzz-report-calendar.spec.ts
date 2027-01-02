@@ -154,7 +154,7 @@ test('Overview in the Reports menu: the three main reports open their own screen
   }
 })
 
-test('PROfix Assist is still found in Quick actions', async ({ page }) => {
+test('PROfixs Assist is still found in Quick actions', async ({ page }) => {
   await signIn2(page, 'layla'); await page.goto('/#/reports/sales-reports')
   await page.getByTestId('quick-actions').click(); await page.getByTestId('quick-search').fill('Assist'); await page.getByTestId('quick-open-page:reports:assist').first().click()
   await expect(page).toHaveURL(/reports\/assist/); await expect(page.locator('main')).toContainText('Assist')

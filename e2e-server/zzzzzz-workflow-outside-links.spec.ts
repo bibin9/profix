@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 
-/* Workflow Studio, Phase 3 step 6: PROfix tells an outside system that a document reached a step. Layla (Owner) adds the system and the
+/* Workflow Studio, Phase 3 step 6: PROfixs tells an outside system that a document reached a step. Layla (Owner) adds the system and the
    action; Aisha (Sales) confirms an order as always; a small server on this machine stands in for a delivery company. Aisha, Yousuf
    (Warehouse), Arjun (Finance) and Mariam (HR) cannot open it and get no task. The standard flow is put back at the end. */
 const PW = 'Profix-e2e-2026'
@@ -58,7 +58,7 @@ test('Sales confirms an order as always; the outside system is told once; nobody
   await expect.poll(() => got.filter(m => m.document.number === first).length, { timeout: 45_000 }).toBe(1); const m = got[0]!; expect(m.event).toBe('sales_order.confirmed'); expect(Object.keys(m.document).sort()).toEqual(['branch', 'id', 'number', 'type'])
   for (const who of ['aisha', 'yousuf', 'arjun', 'mariam', 'layla']) { await signIn(page, who); expect((await api(page, 'get', '/approvals/todo?box=open')).rows.filter((t: Row) => t.docNo === first)).toHaveLength(0) }
   for (const who of ['aisha', 'yousuf', 'arjun', 'mariam']) { await signIn(page, who); expect((await page.request.put('/api/process/links', { data: { name: 'Mine', url: base } })).status()).toBe(403) }
-  await signIn(page, 'layla'); await studio(page); await page.getByTestId('ps-auto-log').click(); const row = page.getByTestId(`ps-auto-run-${first}`); await expect(row).toContainText('Sent'); await expect(row).toContainText(SKY); await none(page, `ps-auto-retry-${first}`); await shot(page, '05-what-profix-did')
+  await signIn(page, 'layla'); await studio(page); await page.getByTestId('ps-auto-log').click(); const row = page.getByTestId(`ps-auto-run-${first}`); await expect(row).toContainText('Sent'); await expect(row).toContainText(SKY); await none(page, `ps-auto-retry-${first}`); await shot(page, '05-what-profixs-did')
 })
 
 test('the other system is down: the order is confirmed all the same, the log says why, and it can be sent again', async ({ page }) => {

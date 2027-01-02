@@ -1,5 +1,5 @@
 /**
- * Read a supplier's bill (Phase 5, step 1, 23 Dec): Claude reads the PDF or photo, PROfix matches and checks it, and the
+ * Read a supplier's bill (Phase 5, step 1, 23 Dec): Claude reads the PDF or photo, PROfixs matches and checks it, and the
  * New bill form opens filled in.
  *
  * How it stays safe:

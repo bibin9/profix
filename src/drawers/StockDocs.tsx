@@ -83,7 +83,7 @@ export function STENew({ purpose, draft, projectId, branchId, start }: { purpose
   const gap = server && !issue ? lotGap(idx.data, idx.items, lines) : ''
   const save = () => {
     if (server) {
-      // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit moves the stock
+      // PROfixs save concept (BR-104 stage 3): Save keeps a draft; Submit moves the stock
       void serverAct(() => asDraft({ docType: 'stock_entry', form: { purpose, wh, lines, reason, type, account, project }, summary: { party: idx.whs.get(wh)?.name ?? '', amount: value || null, date: today(), text: [purpose, pr?.no, reason.trim(), lines.map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
         () => stockEntryOnServer({ purpose, wh, account, ...(account === usual ? { accountDefault: true } : {}), reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount, lot: l.lot, ...lineDesc(l) })), ...(damage ? { damageType: type } : {}), ...(pr ? { projectId: pr.id } : {}) })),
         r => damage ? `Damage ${r.docNo} written off. Stock is down and the cost is charged to the P&L.` : issue ? `Goods issued on ${r.docNo}. Stock is down and the cost is booked to the account you chose.` : `Goods received into stock on ${r.docNo}.`)
@@ -168,7 +168,7 @@ export function LCVNew({ receiptNo, draft, start }: { receiptNo?: string; draft?
   const save = () => {
     if (!value) return
     // on the server: a voucher and a bill for each supplier invoice, and the cost spread, are posted there in one step
-    // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit adds the cost to the goods and raises the charges bills
+    // PROfixs save concept (BR-104 stage 3): Save keeps a draft; Submit adds the cost to the goods and raises the charges bills
     if (server) { if (!sel?.r.id) return; const party = [...new Set(value.charges.map(c => idx.suppliers.get(c.supplierId)?.name).filter(Boolean))].join(', ')
       void serverAct(() => asDraft({ docType: 'landed_cost', form: { rno, sup: shared.supplierId, ref: shared.supplierInvoiceNo, method: landed.spreadBy, charges: landed.rows }, summary: { party, amount: total, date: today(), text: [rno, ...new Set(value.charges.map(c => c.supplierInvoiceNo.trim())), value.charges.map(c => c.label).join(', ')].filter(Boolean).join(' · ') }, edit: draft },
       () => landedCostOnServer(sel.r.id!, value)),

@@ -73,7 +73,7 @@ export function WaitTimes({ setup, first, locked, onSetting, onPrepare }: { setu
 
       {(res.approvals.length > 0 || (flow === 'books' || flow === 'masters')) && <section><h3>{tx('Approvals')}</h3>{!res.approvals.length ? <p className="muted">{tx('No approvals in this period.')}</p> : <ul className="wt-list">
         {res.approvals.map(a => <Row key={a.ruleId} id={a.ruleId} title={<span dir="auto">{a.name}</span>} badge={<Badge tone="neutral">{tx(a.doc)}</Badge>} f={a} day={a.day} most={most} now={a.now} open={open === a.ruleId} onOpen={() => setOpen(open === a.ruleId ? '' : a.ruleId)}><Decided a={a} /></Row>)}</ul>}</section>}
-      <p className="small muted wt-foot" data-testid="wt-foot">{tx('Counted from when each step was recorded in PROfix. "Usually" is the middle value: half are faster, half are slower.')} {res.working ? tx('Your team’s time counts working hours only.') : tx('Every hour counts, also nights and days off. Set working hours to leave them out.')}</p>
+      <p className="small muted wt-foot" data-testid="wt-foot">{tx('Counted from when each step was recorded in PROfixs. "Usually" is the middle value: half are faster, half are slower.')} {res.working ? tx('Your team’s time counts working hours only.') : tx('Every hour counts, also nights and days off. Set working hours to leave them out.')}</p>
     </div>}
   </div>
 }

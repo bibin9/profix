@@ -41,7 +41,7 @@ export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: {
   { id: 'reports', label: 'Reports', optional: false, pages: [
     // Home: the server build's landing page after sign-in (KPI board and big buttons, 8 Dec request); not in the offline demo
     { id: 'home', label: 'Home' },
-    { id: 'insights', label: 'Company Insights' }, { id: 'assist', label: 'PROfix Assist (AI)' }, { id: 'overview', label: 'Dashboard' }, { id: 'approvals', label: 'My Tasks' }, { id: 'library', label: 'All Reports' }, { id: 'report-hub', label: 'Report Library' }, { id: 'report-explorer', label: 'Report Explorer' }, { id: 'mis', label: 'Executive MIS' }, { id: 'profitability', label: 'Profitability & Margins' }, { id: 'my-dashboards', label: 'My dashboards' }, { id: 'help', label: 'Help & User Manual' }, { id: 'builder', label: 'Report Builder' }, { id: 'stock-valuation', label: 'Stock on Hand & Valuation' },
+    { id: 'insights', label: 'Company Insights' }, { id: 'assist', label: 'PROfixs Assist (AI)' }, { id: 'overview', label: 'Dashboard' }, { id: 'approvals', label: 'My Tasks' }, { id: 'library', label: 'All Reports' }, { id: 'report-hub', label: 'Report Library' }, { id: 'report-explorer', label: 'Report Explorer' }, { id: 'mis', label: 'Executive MIS' }, { id: 'profitability', label: 'Profitability & Margins' }, { id: 'my-dashboards', label: 'My dashboards' }, { id: 'help', label: 'Help & User Manual' }, { id: 'builder', label: 'Report Builder' }, { id: 'stock-valuation', label: 'Stock on Hand & Valuation' },
     { id: 'ledger', label: 'Stock Movement Ledger' }, { id: 'in-transit', label: 'Stock in Transit' }, { id: 'low-stock', label: 'Low Stock' }, { id: 'stock-status', label: 'Item Stock Status' },
     { id: 'procurement-status', label: 'Purchase Status' }, { id: 'receivables-aging', label: 'Receivables Ageing' },
     { id: 'stock-aging', label: 'Stock Ageing' }, { id: 'sales-margin', label: 'Sales & Gross Margin' }, { id: 'sales-reports', label: 'Sales Reports' }, { id: 'purchase-reports', label: 'Purchase Reports' }, { id: 'sales-performance', label: 'Sales Performance' }, { id: 'category-brand', label: 'Category & Brand Reports' },
@@ -206,7 +206,7 @@ interface Ctx {
   screenOpen: (m: ModuleId | string, page: string) => boolean
   signedIn: boolean; signIn: (userId: string, o?: { noTour?: boolean }) => void; signOut: () => void
   tour: boolean; setTour: (on: boolean) => void
-  /** Server mode: the books live in the PROfix server's database (see lib/server.ts). */
+  /** Server mode: the books live in the PROfixs server's database (see lib/server.ts). */
   server: boolean; serverReady: boolean
   /** False while a screen that needs no books (Workflow Studio, My Tasks) shows and the books are still on their way. */
   booksReady: boolean
@@ -612,7 +612,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const slow = [...loadStats.timings].sort((a, b) => b.ms - a.ms).slice(0, 8)
       ;(window as unknown as { __profixLoad?: unknown }).__profixLoad = { totalMs: Math.round(performance.now() - t0), requests: loadStats.timings.length, slowest: slow }
-      if (performance.now() - t0 > 3000) console.info('PROfix: books loaded in', Math.round(performance.now() - t0), 'ms; slowest lists:', slow)
+      if (performance.now() - t0 > 3000) console.info('PROfixs: books loaded in', Math.round(performance.now() - t0), 'ms; slowest lists:', slow)
     } catch { /* ignore */ }
     // an older read that finishes after a newer one never puts its records back
     if (seq > readShown.current) { readShown.current = seq; setPlatformAdmin(!!me.platformAdmin); dataRef.current = d; setData(d); setBooksReady(!few); setBooksFailed(false) }
@@ -772,7 +772,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setBusy(true)
     try {
       const r = await fn()
-      // BR-104 stage 3 (PROfix save concept): Save kept a draft; nothing was posted. The draft opens in place of the form,
+      // BR-104 stage 3 (PROfixs save concept): Save kept a draft; nothing was posted. The draft opens in place of the form,
       // with its Submit, Edit and Delete; the form's own steps after posting do not run
       if (isDraftSaved(r)) {
         const d = r.postingDraft

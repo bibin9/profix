@@ -1,4 +1,4 @@
-/* A stand-in for Meta's WhatsApp service for the tests: it answers the three questions PROfix asks (the number, the approved
+/* A stand-in for Meta's WhatsApp service for the tests: it answers the three questions PROfixs asks (the number, the approved
    templates, send this), keeps every message in memory and never sends anything. The access token "wrong…" is refused as Meta
    refuses a bad one, a number ending in 000 is not on WhatsApp, and one ending in 050 asked WhatsApp to stop offers. */
 import http from 'node:http'
@@ -40,7 +40,7 @@ export async function startMetaSink(port: number, templates: object[] = TEMPLATE
   await new Promise<void>(r => server.listen(port, '127.0.0.1', r))
   return { sent, files, close: () => new Promise(r => { server.close(() => r()); server.closeAllConnections() }) }
 }
-/** What Meta would post to PROfix, with its signature. */
+/** What Meta would post to PROfixs, with its signature. */
 export function hook(phoneNumberId: string, value: object, secret = WA_SECRET): { body: string; headers: Record<string, string> } {
   const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '97145550100', phone_number_id: phoneNumberId }, ...value } }] }] })
   return { body, headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(body).digest('hex') } }

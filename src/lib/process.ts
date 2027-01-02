@@ -25,16 +25,16 @@ export interface ApproverGroup { id: string; name: string; active: boolean; memb
 export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number; roles: string[]; users: string[]; positions?: Position[]; groups?: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string; /** remind those who must approve after this many hours, then again every so many */ remindAfterHours?: number; remindEveryHours?: number; /** asked at the same time as the level before it */ with?: true }
 export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; /** may be approved together with others in My Tasks */ bulk?: true; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
-/** An outside system PROfix tells. The address and the key stay on the server. */
+/** An outside system PROfixs tells. The address and the key stay on the server. */
 export interface OutsideLink { id: string; name: string; host: string; details: boolean; active: boolean }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
-/** Workflow Studio, Phase 3 step 4: a step a document can wait at, and what PROfix does then. */
+/** Workflow Studio, Phase 3 step 4: a step a document can wait at, and what PROfixs does then. */
 export interface ActionTrigger { flow: Flow; id: string; step: string; label: string; /** the moment itself, for a message sent at once */ said: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice'; /** the days count down to its date */ before?: true }
-/** CRM stage 2a: a follow-up PROfix plans for the salesperson. */
+/** CRM stage 2a: a follow-up PROfixs plans for the salesperson. */
 export type FollowUpType = 'Call' | 'Visit' | 'Meeting' | 'Email' | 'Task'
 export type AutoPosition = Position | 'sales_manager'
 export interface Automation { id: string; active: boolean; on: string; days: number; act: 'task' | 'draft' | 'send' | 'followup' | 'notify'; followUp?: FollowUpType; /** send: the outside system that is told */ link?: string; title: string; maker: boolean; roles: string[]; users: string[]; positions: AutoPosition[]; groups: string[]; due?: number; email?: true; stays?: true; amountFrom?: number; branchIds?: string[]; partyIds?: string[] }
-/** One task PROfix made, as its person or the setup screen sees it. */
+/** One task PROfixs made, as its person or the setup screen sees it. */
 export interface TodoRow { id: string; title: string; why: string; docKind: string; docId: string; docNo: string; party: string; branchName: string; who: string; dueOn: string | null; overdue: boolean; draftId: string | null; draftNo: string | null; draftNote: string
   status: 'open' | 'done' | 'moved' | 'failed' | 'sending' | 'sent'; problem: string; note: string; /** a message to an outside system, not a task */ message?: true; madeAt: string; closedAt: string | null; closedBy: string; /** the document may be opened by this person */ opens: boolean; mine: boolean }
 export interface Rules { creditLimit?: 'block' | 'approval' | 'refuse' | 'warn' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; deliverNoStock?: boolean; depositAuto?: 'off' | 'order' | 'all'; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'>

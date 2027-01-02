@@ -135,7 +135,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
         { do: 'Use Bold, Italic, Strikethrough and the lists above the message.', see: 'WhatsApp has no headings, underline or named links, so those buttons are not there.' },
       ] },
     ],
-    mistakes: ['Looking for the buttons on a message template Meta has approved: its wording is fixed, so it can only be read.', 'Expecting bold words when the email opens in your own mail program: it takes plain words only. Send it from PROfix to keep the formatting.'] },
+    mistakes: ['Looking for the buttons on a message template Meta has approved: its wording is fixed, so it can only be read.', 'Expecting bold words when the email opens in your own mail program: it takes plain words only. Send it from PROfixs to keep the formatting.'] },
   { id: 'order-of-documents', area: 'Setup', title: 'Choose which document comes first', who: 'Owner',
     intro: 'Some companies deliver first and invoice later. Others invoice first, or wait for the money before the goods leave. Choose the order for the whole company, and a different one for a branch if it works another way.',
     steps: [

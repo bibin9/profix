@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "PROfix · Business ERP",
-  "short_name": "PROfix",
-  "description": "PROfix business ERP: stock, sales, purchasing, finance, HR and payroll.",
+  "name": "PROfixs · Business ERP",
+  "short_name": "PROfixs",
+  "description": "PROfixs business ERP: stock, sales, purchasing, finance, HR and payroll.",
   "icons": [
     {
       "src": "./icon-192.png?v=2",

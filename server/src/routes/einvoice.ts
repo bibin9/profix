@@ -213,7 +213,7 @@ export function tallyVoucher(p: Payload, remoteId: string, ledgers: { sales: str
     '      </ALLLEDGERENTRIES.LIST>',
   ].join('\n')
   const b = p.buyer
-  const notes = [`PROfix ${p.number}`, b.trn ? `Buyer TRN ${b.trn}` : 'Export, no buyer TRN', b.emirate ? `Emirate ${EMIRATE_NAME[b.emirate] ?? b.emirate}` : `Country ${b.country}`,
+  const notes = [`PROfixs ${p.number}`, b.trn ? `Buyer TRN ${b.trn}` : 'Export, no buyer TRN', b.emirate ? `Emirate ${EMIRATE_NAME[b.emirate] ?? b.emirate}` : `Country ${b.country}`,
     `Peppol ${b.endpoint}`, `PINT AE type ${p.transactionType}`, ...(p.billingRef ? [`Against ${p.billingRef}`] : [])].join(' | ')
   return [
     `    <VOUCHER REMOTEID="${esc(remoteId)}" VCHTYPE="${type}" ACTION="Create" OBJVIEW="Accounting Voucher View">`,
@@ -235,7 +235,7 @@ export function tallyVoucher(p: Payload, remoteId: string, ledgers: { sales: str
 export function tallyEnvelope(company: string, vouchers: string[], skipped: { no: string; why: string }[], range: { from: string; to: string }): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    `<!-- PROfix e-invoicing vouchers ${range.from} to ${range.to}: ${vouchers.length} ready. Tally's e-invoicing sends them. -->`,
+    `<!-- PROfixs e-invoicing vouchers ${range.from} to ${range.to}: ${vouchers.length} ready. Tally's e-invoicing sends them. -->`,
     ...skipped.map(x => `<!-- Not ready, left out: ${esc(x.no)}: ${esc(x.why).replace(/--/g, '-')} -->`),
     '<ENVELOPE>', ' <HEADER>', '  <TALLYREQUEST>Import Data</TALLYREQUEST>', ' </HEADER>', ' <BODY>', '  <IMPORTDATA>', '   <REQUESTDESC>', '    <REPORTNAME>Vouchers</REPORTNAME>',
     ...(company ? ['    <STATICVARIABLES>', `     <SVCURRENTCOMPANY>${esc(company)}</SVCURRENTCOMPANY>`, '    </STATICVARIABLES>'] : []),

@@ -51,7 +51,7 @@ export async function appraisalRoutes(app: FastifyInstance) {
     await tx.query(`UPDATE appraisal SET goals=$3, self_note=$4, status='Manager review' WHERE company_id=$1 AND id=$2`, [p.companyId, a.id, JSON.stringify(goals), b.note || null])
     await audit(tx, p, 'self_review', 'appraisal', a.id, null, { score: weighted(goals, 'self'), by: a.userId === p.userId ? 'employee' : 'HR' }, ip)
   }
-  /** The bell of the person reviewed, when they sign in to PROfix (not for what they did themselves). */
+  /** The bell of the person reviewed, when they sign in to PROfixs (not for what they did themselves). */
   const tell = (tx: Tx, p: Principal, userId: string | null, id: string, title: string, body: string) => userId && userId !== p.userId
     ? tx.query(`INSERT INTO notification (company_id, user_id, event, doc_type, doc_id, title, body) SELECT $1,u.id,'hr.appraisal','appraisal',$3,$4,$5 FROM app_user u WHERE u.company_id=$1 AND u.id=$2 AND u.active`, [p.companyId, userId, id, title, body]) : null
 

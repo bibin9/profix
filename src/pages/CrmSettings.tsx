@@ -32,7 +32,7 @@ export function CrmSettingsPage() {
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`crm-tab-${k}`}>{tr(label)}</button>)}
       </div>}
       {tab === 'stages' ? <><Stages canEdit={canEdit} /><Limits canEdit={canEdit} />{server && <SuggestionSwitch canEdit={canEdit} />}{server && can('settings', 'create') && <Section title="Automatic actions" actions={<Btn size="sm" icon={<Workflow size={14} />} onClick={() => { showFlow('crm'); navigate({ module: 'settings', page: 'process' } as Route) }} data-testid="crm-auto-open">Open Workflow Studio</Btn>}>
-        <p className="small muted">{tr('What PROfix does by itself for leads, deals and customers, such as a follow-up before a quotation expires or a message when a new lead waits too long, is set in Workflow Studio, under CRM.')}</p></Section>}</> : tab === 'templates' ? <MessageTemplates /> : tab === 'complaints' ? <ComplaintSettings /> : tab === 'outcomes' ? <Outcomes /> : tab === 'teams' ? <Teams /> : <Owners />}
+        <p className="small muted">{tr('What PROfixs does by itself for leads, deals and customers, such as a follow-up before a quotation expires or a message when a new lead waits too long, is set in Workflow Studio, under CRM.')}</p></Section>}</> : tab === 'templates' ? <MessageTemplates /> : tab === 'complaints' ? <ComplaintSettings /> : tab === 'outcomes' ? <Outcomes /> : tab === 'teams' ? <Teams /> : <Owners />}
     </div>
   )
 }

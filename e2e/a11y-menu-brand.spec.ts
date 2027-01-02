@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
 /* 16 Dec: the top menu's panel is a named group of buttons, the Client Demo and Alerts buttons are named by the words on
-   them, the totals of a report can be read on a phone, and the top bar shows the full PROfix name from 1280px up. */
+   them, the totals of a report can be read on a phone, and the top bar shows the full PROfixs name from 1280px up. */
 async function open(page: Page, prefs: Record<string, unknown>) {
   await page.addInitScript(() => sessionStorage.setItem('qanat.auth', 'u1'))
   await page.goto('/#/masters')
@@ -12,7 +12,7 @@ async function open(page: Page, prefs: Record<string, unknown>) {
 }
 
 for (const lang of ['en', 'ar']) {
-  test(`top bar: full PROfix name, nothing overlaps, every menu is a named group of buttons, ${lang}`, async ({ page }) => {
+  test(`top bar: full PROfixs name, nothing overlaps, every menu is a named group of buttons, ${lang}`, async ({ page }) => {
     await open(page, { menu: 'full', lang })
     const bar = page.locator('nav.topnav')
     await expect(bar.locator('.tn-logo .wordmark')).toBeVisible()

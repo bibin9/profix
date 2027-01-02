@@ -7,7 +7,7 @@ import type { Db } from '../src/db.js'
 import { setup, login } from './helpers.js'
 
 /* Phase 5, step 1 (23 Dec): a supplier's bill read from its file. The AI service is a stand-in on this machine, so these
-   tests check what PROfix does with what was read: matching, checks, rights, the cap, and Submit waiting for every point. */
+   tests check what PROfixs does with what was read: matching, checks, rights, the cap, and Submit waiting for every point. */
 let app: FastifyInstance, owner: Db, teardown: () => Promise<void>, mock: http.Server
 type R = Record<string, any>
 const who: R = {}

@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { withCompany, type Db } from '../src/db.js'
 import { setup, login } from './helpers.js'
 
-/* 26 Dec: every expiry date PROfix keeps is required where the record needs one, and alerted ahead of the day to the
+/* 26 Dec: every expiry date PROfixs keeps is required where the record needs one, and alerted ahead of the day to the
    people who can act on it, for their branches: trade licences, visas, Emirates IDs, passports, stock batches,
    quotations and letters of credit. A record that should have a date and does not is an alert of its own. */
 let app: FastifyInstance, db: Db, owner: Db, teardown: () => Promise<void>

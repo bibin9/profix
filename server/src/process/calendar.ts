@@ -3,7 +3,7 @@ import { USUAL_HOURS, type Calendar, type Holiday as DayOff, type Hours } from '
 
 /* Workflow Studio 2D: the working hours and holidays a company has set. The hours of an approval (when to remind, when it is
    late) are counted only while the document's branch is at work; the counting itself is in workflow-core/hours.ts. A company
-   that has not switched this on counts every hour, as before. PROfix keeps UAE time everywhere. */
+   that has not switched this on counts every hour, as before. PROfixs keeps UAE time everywhere. */
 export { dayHours, HoursZ, USUAL_HOURS, workedMs, workedUntil, type Calendar, type Hours } from '../workflow-core/index.js'
 
 export interface Holiday extends DayOff { branchId: string | null }

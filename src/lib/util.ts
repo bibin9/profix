@@ -142,4 +142,4 @@ export const lastMonths = (n: number): string[] => {
 export const showForm = (testid: string) => { requestAnimationFrame(() => document.querySelector(`[data-testid="${testid}"]`)?.scrollIntoView({ block: 'center' })) }
 
 /** What the browser tab says: the open company, or only the product when none is open (the same words as index.html). */
-export const tabTitle = (company?: string) => (company?.trim() ? `${company.trim()} · PROfix` : 'PROfix · Business ERP')
+export const tabTitle = (company?: string) => (company?.trim() ? `${company.trim()} · PROfixs` : 'PROfixs · Business ERP')

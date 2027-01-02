@@ -169,7 +169,7 @@ export async function checkBackup(id: string): Promise<string | null> {
   const m = await manifestOf(id)
   if (!m) return 'This backup was not found.'
   const files = new Set((await migrationFiles()).map(f => f.name))
-  if (m.migrations.some(x => !files.has(x))) return 'This backup was taken by another version of PROfix, so it cannot be restored here.'
+  if (m.migrations.some(x => !files.has(x))) return 'This backup was taken by another version of PROfixs, so it cannot be restored here.'
   for (const t of m.tables) {
     const hash = createHash('sha256')
     try { for await (const chunk of createReadStream(path.join(dirOrThrow(), id, `${t.name}.copy.gz`))) hash.update(chunk as Buffer) } catch { return `This backup is not complete: the file of ${t.name} is missing.` }
@@ -256,5 +256,5 @@ export function nextDaily(now: Date): string {
 }
 export async function dailyTick(now = new Date()): Promise<void> {
   if (!backupsReady() || running.what) return
-  if (dailyDue(now, await listBackups(), await readLog())) await takeBackup('automatic', 'PROfix')
+  if (dailyDue(now, await listBackups(), await readLog())) await takeBackup('automatic', 'PROfixs')
 }

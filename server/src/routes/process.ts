@@ -564,7 +564,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       return { rows, counts: { mine: box === 'mine' ? rows.length : (await tasks(tx, p, 'mine')).length, returned: box === 'returned' ? rows.length : (await tasks(tx, p, 'returned')).length } }
     })
   })
-  /* To do (Workflow Studio 3D): what PROfix asked this person to do, and what it did (process/actions.ts). */
+  /* To do (Workflow Studio 3D): what PROfixs asked this person to do, and what it did (process/actions.ts). */
   app.get('/approvals/todo', async req => {
     const p = me(req), { box } = z.object({ box: z.enum(['open', 'closed']).default('open') }).parse(req.query)
     return withCompany(db, p.companyId, tx => todos(tx, p, box))

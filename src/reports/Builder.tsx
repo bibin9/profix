@@ -359,7 +359,7 @@ export function ReportBuilder() {
           {!onBar && <Btn icon={<Mail size={16} />} onClick={email} data-testid="rb-email">Email</Btn>}
         </>} />
       <div className="print-header">
-        <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand>
+        <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfixs</PrintBrand>
         <h1>{title}</h1>
         <div>{subtitle}</div>
         <div>Printed {new Date().toLocaleString('en-GB')} · {tableRows.length} rows · Values in AED</div>

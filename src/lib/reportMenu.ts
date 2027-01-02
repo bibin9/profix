@@ -25,7 +25,7 @@ const mis = (id: string): ReportMenuEntry => ({ target: { mis: id } })
 export const START_HERE: string[] = ['mis', 'profitability', 'my-dashboards']
 
 export const REPORT_AREAS: ReportArea[] = [
-  // 1 Jan, the user: the three main reports stand in Overview too, besides their own area (the same screens), and PROfix Assist (AI) left it. Assist opens
+  // 1 Jan, the user: the three main reports stand in Overview too, besides their own area (the same screens), and PROfixs Assist (AI) left it. Assist opens
   // from the Alerts bell, the question box in Help and Quick actions
   { id: 'overview', label: 'Overview', cat: 'executive', blurb: 'The main reports, the library of every report, company insights and your own reports.',
     entries: [pg('reports', 'sales-reports'), pg('reports', 'purchase-reports'), pg('finance', 'financial-statements'), pg('reports', 'report-hub'), pg('reports', 'report-explorer'), pg('reports', 'insights'), pg('reports', 'builder')], groups: ['dashboards'] },

@@ -1,4 +1,4 @@
-/* PROfix Assist: forecasting, risk scoring, anomaly checks, estimate memory and plain-language questions, chosen
+/* PROfixs Assist: forecasting, risk scoring, anomaly checks, estimate memory and plain-language questions, chosen
    by industry. Everything here runs on the company's own records inside the browser (moving averages with trend,
    payment-history scoring, statistical outliers, nearest-match search) so the demo works offline; in production
    the "Ask" box and the explanations would call a language model on top of the same functions. */
@@ -158,12 +158,12 @@ export function repeatLines(d: Data, customerId: string, on = today()) {
 /** Carry out an action the assistant proposed, after the person presses the button. Creates drafts only. */
 export function runAction(d: Data, a: Action, by: string, owner: string): { docNo: string; module: string; page: string } {
   if (a.kind === 'quote') {
-    const e = createEnquiry(d, { customerId: a.customerId!, source: 'Email', subject: 'Repeat order, prepared by PROfix Assist', owner, wh: a.wh, lines: a.lines })
+    const e = createEnquiry(d, { customerId: a.customerId!, source: 'Email', subject: 'Repeat order, prepared by PROfixs Assist', owner, wh: a.wh, lines: a.lines })
     const q = quoteEnquiry(d, e.id, { lines: a.lines, draft: true, by })
     return { docNo: q.no, module: 'sales', page: 'quotations' }
   }
   const nos: string[] = []
-  for (const g of a.groups ?? []) nos.push(createPO(d, { supplierId: g.supplierId, wh: g.wh ?? a.wh, lines: g.lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.price })), note: 'Reorder proposed by PROfix Assist from the demand forecast' }).no)
+  for (const g of a.groups ?? []) nos.push(createPO(d, { supplierId: g.supplierId, wh: g.wh ?? a.wh, lines: g.lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.price })), note: 'Reorder proposed by PROfixs Assist from the demand forecast' }).no)
   if (!nos.length) throw new PostingError('Nothing to order.')
   return { docNo: nos.join(', '), module: 'procurement', page: 'orders' }
 }

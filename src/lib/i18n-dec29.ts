@@ -21,7 +21,7 @@ export const DEC29_AR: Record<string, string> = {
   'No outside agents. Add one with New employee, type External agent.': 'لا يوجد وكلاء خارجيون. أضف وكيلاً من "موظف جديد" واختر النوع "وكيل خارجي".',
   'Waiting for HR to complete': 'بانتظار إكمال الموارد البشرية',
   'An employee (HR completes the record)': 'موظف (تُكمل الموارد البشرية سجله)',
-  'Can sign in to PROfix': 'يمكنه تسجيل الدخول إلى PROfix',
+  'Can sign in to PROfixs': 'يمكنه تسجيل الدخول إلى PROfixs',
   'They sign in as {role}. Only an Owner changes this sign-in.': 'يسجّل الدخول بدور {role}. المالك فقط يغيّر تسجيل الدخول هذا.',
   'New password': 'كلمة مرور جديدة',
   'Starting password': 'كلمة المرور الأولى',

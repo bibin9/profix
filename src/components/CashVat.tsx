@@ -229,7 +229,7 @@ function BulkSet({ ids, onClose, onSaved }: { ids: string[]; onClose: () => void
   }
   return <Modal title={ids.length === 1 ? t('How is this bill paid?') : tf('How are these {n} bills paid?', { n: String(ids.length) })} onClose={onClose} testid="cv-bulk"
     actions={<><Btn variant="primary" onClick={() => void save()} disabled={busy || !m} data-testid="cv-bulk-save">{t('Save')}</Btn><Btn onClick={onClose}>{t('Cancel')}</Btn></>}>
-    <p className="small">{t('For the part of each bill still to pay, or for bills from before PROfix kept this. Payments already made keep their own method.')}</p>
+    <p className="small">{t('For the part of each bill still to pay, or for bills from before PROfixs kept this. Payments already made keep their own method.')}</p>
     <Field label="Paid by"><PayMethodSelect value={m} onChange={setM} blank="Choose…" testid="cv-bulk-method" /></Field>
   </Modal>
 }

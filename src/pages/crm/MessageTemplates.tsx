@@ -15,7 +15,7 @@ export function MessageTemplates() {
   if (!d) return <p className="small muted">{error || tr('Loading…')}</p>
   const n = Number(rate ?? d.perMinute), bad = !Number.isInteger(n) || n < 1 || n > 600
   const rules = async (b: { perMinute: number; managersOnly: boolean }) => { if (await serverAct(() => sendingRulesOnServer(b), 'Saved.') !== undefined) { setRate(null); await reload() } }
-  const fromMeta = async () => { await serverAct(templatesFromMetaOnServer, r => `${tf('{a} added, {b} already here.', { a: r.added, b: r.updated })}${r.skipped ? ` ${tf('{n} left out: they need a picture, a file or a link PROfix cannot fill in.', { n: r.skipped })}` : ''}`); await reload() }
+  const fromMeta = async () => { await serverAct(templatesFromMetaOnServer, r => `${tf('{a} added, {b} already here.', { a: r.added, b: r.updated })}${r.skipped ? ` ${tf('{n} left out: they need a picture, a file or a link PROfixs cannot fill in.', { n: r.skipped })}` : ''}`); await reload() }
   return <>
     <Section title="Message templates" actions={<>{d.whatsapp && <Btn size="sm" icon={<Download size={14} />} disabled={busy} onClick={() => void fromMeta()} data-testid="tpl-meta">Bring in from Meta</Btn>}<Btn size="sm" icon={<Plus size={14} />} onClick={() => setPop({})} data-testid="tpl-new">New template</Btn></>}>
       <p className="small muted">{tr('The wording your team starts from when they write to a lead or a customer, and in campaigns. The email that goes with a quotation or an invoice is set in Settings › Email Sending.')}</p>

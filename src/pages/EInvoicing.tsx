@@ -231,7 +231,7 @@ function Connection({ onConnected, admin }: { onConnected: () => void; admin: bo
       </Section>
       <Section title="How it works">
         <ol className="small einv-how">
-          <li>PROfix sends each invoice to your ASP as data (corner 1 to 2). The ASP checks the mandatory fields and turns it into PINT AE XML.</li>
+          <li>PROfixs sends each invoice to your ASP as data (corner 1 to 2). The ASP checks the mandatory fields and turns it into PINT AE XML.</li>
           <li>The ASP delivers it over Peppol to the buyer's ASP and the buyer (corners 3 and 4). A buyer who is not on Peppol yet gets your printed tax invoice as well.</li>
           <li>Both ASPs report the tax data to the FTA (corner 5). The acknowledgement comes back here.</li>
           <li>Your suppliers' e-invoices come in the same way, under Received, ready to book as bills.</li>
@@ -255,7 +255,7 @@ function Log() {
         <span className={cx('api-status', x.status < 300 ? 'ok' : 'bad')}>{x.method} {x.path} · {x.status}</span>
         <pre>{x.request ? `Request\n${JSON.stringify(x.request, null, 2)}\n\n` : ''}Response{'\n'}{JSON.stringify(x.response, null, 2)}</pre>
       </div>}
-      <p className="small muted">Calls between PROfix and the ASP for this company. In production they run on the PROfix server, and status changes arrive by signed webhooks.</p>
+      <p className="small muted">Calls between PROfixs and the ASP for this company. In production they run on the PROfixs server, and status changes arrive by signed webhooks.</p>
     </>
   )
 }

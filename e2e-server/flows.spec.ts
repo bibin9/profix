@@ -13,7 +13,7 @@ test.beforeAll(async ({ playwright }) => {
   await r.dispose()
 })
 
-/* Server mode: every check here reads back from the PROfix API (PostgreSQL), not from the browser. */
+/* Server mode: every check here reads back from the PROfixs API (PostgreSQL), not from the browser. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
@@ -129,7 +129,7 @@ test('selling on the server: direct invoice issues stock and posts; receipt clea
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
   await addItem(page, 'LED-12')
   await page.getByTestId('so-save').click()
-  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('so-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(page.locator('.toast').last()).toContainText(/Sales order SO-\d{4}-\d{5} confirmed/)
   await shot(page, 'srv-06-sales-order-by-sales-role')
 })
@@ -314,7 +314,7 @@ test('stock transfer on the server: owner sends Dubai to Sharjah; only the Sharj
   await page.getByTestId('transfer-to').selectOption('WH-SHJ')
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('10')
-  await page.getByTestId('transfer-save-draft').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('transfer-save-draft').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await page.getByTestId('transfer-dispatch').click()
   await expect(page.locator('.toast').last()).toContainText(/TRF-\S+ dispatched/)
   const view = page.locator('.drawer').last()
@@ -436,7 +436,7 @@ test('quotations on the server: the sales role quotes direct, the customer accep
     await addItem(page, 'LED-12')
     await page.getByTestId('qty-LED-12').fill(qty)
     await page.getByTestId('qn-save').click()
-    await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+    await page.getByTestId('quote-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
     await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ submitted, valid until/)
     return (await page.locator('.drawer').last().locator('h2').innerText()).split(/\s/)[0]!
   }
@@ -450,7 +450,7 @@ test('quotations on the server: the sales role quotes direct, the customer accep
   // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
   await page.getByTestId('so-save').click()
   await expect(page.locator('.toast').last()).toContainText(new RegExp(`${q1} accepted. Sales order SO-\\S+ saved as a draft with the quoted lines`))
-  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('so-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(page.locator('.toast').last()).toContainText(/Sales order SO-\S+ confirmed/)
   let qs = await apiGet<Q[]>(page, '/quotations')
   expect(qs.find(q => q.docNo === q1)!.status).toBe('accepted')
@@ -1126,14 +1126,14 @@ test('CRM on the server: the sales role records an enquiry and quotes it, closes
   await addItem(page, 'LED-12')
   await shot(page, 'srv-47-enquiry-new')
   await page.getByTestId('enq-save').click()
-  await page.getByTestId('enq-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('enq-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(page.locator('.toast').last()).toContainText(/Enquiry ENQ-.+ submitted/)
   await expect(page.getByRole('dialog')).toContainText('LED panels for a new office floor')
   await page.getByTestId('enq-quote').click()
   // the quotation opens as a copy of the enquiry to change before it is issued (9 Dec)
   await page.getByTestId('qn-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ saved as a draft from ENQ-/)
-  await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('quote-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ submitted, valid until/)
   await expect(page.getByTestId('enq-quote')).toHaveCount(0)
   await closeAll(page)
@@ -1142,7 +1142,7 @@ test('CRM on the server: the sales role records an enquiry and quotes it, closes
   await page.getByTestId('enq-customer').selectOption('c4')
   await page.getByTestId('enq-subject').fill('Cable drums for a site')
   await page.getByTestId('enq-save').click()
-  await page.getByTestId('enq-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('enq-submit').click() // PROfixs concept: Save makes a draft, Submit moves it on
   await expect(page.getByRole('dialog')).toContainText('Cable drums for a site')
   await page.getByLabel('Lost reason').fill('Bought elsewhere')
   await page.getByTestId('enq-lost').click()

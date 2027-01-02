@@ -29,7 +29,7 @@ let loaded: Editor | null = null
 const load = () => import('./RichEditor').then(m => (loaded = m.default as Editor))
 
 /**
- * The one rich text box of PROfix (client request, 30 Dec 2026): notes, printed text, descriptions, emails and WhatsApp messages.
+ * The one rich text box of PROfixs (client request, 30 Dec 2026): notes, printed text, descriptions, emails and WhatsApp messages.
  * Its text is kept as described in lib/richText. Used inside a <Field> or alone. When the editor cannot be loaded (no connection),
  * the plain box is there instead and nothing typed is lost.
  */

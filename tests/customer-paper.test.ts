@@ -33,7 +33,7 @@ test('a customer document names the contact person, phone, email, address and TR
     for (const x of [c.name, c.contact, c.phone, c.email, c.address!, c.trn]) assert.ok(h.includes(x), `${look}: ${x}`)
     assert.ok(h.includes('Site visit &lt;b&gt;'), 'typed text is not read as HTML')
     // the software's name is only in the footer
-    assert.ok(h.indexOf('PROfix') > h.indexOf('pp-thanks foot'))
+    assert.ok(h.indexOf('PROfixs') > h.indexOf('pp-thanks foot'))
   }
 })
 test('hiding a part or a column takes it off the page; test ids are only on the preview', () => {

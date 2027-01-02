@@ -118,7 +118,7 @@ export async function publishDraft(tx: Tx, companyId: string, t: TplRow, draft: 
 }
 
 /** A document belongs to a branch, whoever made it, so what is done for it is set for the company or a branch. */
-export const requireNoDeptActions = (t: Pick<TplRow, 'scope_kind'>, def: Override) => { if (t.scope_kind === 'department' && def.automations) throw badRequest('Tasks and drafts made by PROfix are set for the company or a branch, not for a department.') }
+export const requireNoDeptActions = (t: Pick<TplRow, 'scope_kind'>, def: Override) => { if (t.scope_kind === 'department' && def.automations) throw badRequest('Tasks and drafts made by PROfixs are set for the company or a branch, not for a department.') }
 /** From when each action counts: the moment it was first published this way. What happened before is left alone. */
 export async function startActions(tx: Tx, companyId: string, templateId: string, list: Automation[]) {
   const on = list.filter(a => a.active)

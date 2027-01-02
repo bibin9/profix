@@ -1,4 +1,4 @@
-/* BR-104 stage 3 (20 Dec BRD; PROfix save concept): the screens that post to stock or the books save a draft first.
+/* BR-104 stage 3 (20 Dec BRD; PROfixs save concept): the screens that post to stock or the books save a draft first.
  * Save changes nothing in stock or the ledger. The maker and the Owner can edit and delete it. Submit posts it once,
  * through the document's own posting and all its checks, for the user who submits; a refused Submit leaves the draft as
  * it was, with the reason. Process Setup can switch the draft off per step, and then Save posts at once (as before). */

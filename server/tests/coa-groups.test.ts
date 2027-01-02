@@ -130,7 +130,7 @@ test('a ledger moves to any group: its nature follows, the statements follow the
   // refused
   const no = async (r: Promise<{ statusCode: number; body: string }>, re: RegExp, st = 409) => { const x = await r; assert.equal(x.statusCode, st, x.body); assert.match(x.body, re) }
   await no(move('1110', 'g-loans', 'Liability'), /Asset|asset/, 400)
-  await no(move('1200', 'g-indirect-exp', 'Expense'), /balance PROfix keeps/)
+  await no(move('1200', 'g-indirect-exp', 'Expense'), /balance PROfixs keeps/)
   await no(move('4400', 'g-sales', 'Expense'), /only go under/, 400)
   const a = await acc('4400')
   await no(req('PUT', '/api/accounts/4400', FIN, { name: a.name, type: 'Expense', bank: false, active: true, version: a.version }), /move it to a group/)

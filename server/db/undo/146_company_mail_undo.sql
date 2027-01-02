@@ -1,4 +1,4 @@
--- Undo of migration 146 (email from PROfix). Run by hand, as the database owner, only to take the change out again.
+-- Undo of migration 146 (email from PROfixs). Run by hand, as the database owner, only to take the change out again.
 -- Deploy the application version from before it first: the newer code reads these. The mail account settings and the
 -- record of emails sent are lost.
 BEGIN;

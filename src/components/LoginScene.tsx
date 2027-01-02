@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { BadgeCheck, TrendingUp } from 'lucide-react'
 import { Wordmark } from './Art'
 
-/** The PROfix wordmark standing in 3D: a few stacked layers give it depth, and it floats and turns gently. */
+/** The PROfixs wordmark standing in 3D: a few stacked layers give it depth, and it floats and turns gently. */
 export function Logo3D({ height = 64 }: { height?: number }) {
   return (
     <span className="lv-logo3d" data-testid="login-logo-3d">

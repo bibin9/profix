@@ -112,6 +112,6 @@ export const FORMS26_AR: Record<string, string> = {
   '{name} changes from {from} to {to}. Reports for every period, past ones too, will show it there.': 'يتغير {name} من {from} إلى {to}. ستظهره تقارير كل الفترات هناك، بما فيها السابقة.',
   '{name} and its accounts ({n}) change from {from} to {to}. Reports for every period, past ones too, will show them there.': 'تتغير {name} والحسابات التي فيها ({n}) من {from} إلى {to}. ستظهرها تقارير كل الفترات هناك، بما فيها السابقة.',
   '{name} is a bank or cash account, so it stays under an asset group.': '{name} حساب بنك أو نقد، لذلك يبقى تحت مجموعة أصول.',
-  '{name} holds a balance PROfix keeps from your documents, so it stays under an asset, liability or equity group.': 'يحمل {name} رصيداً يحتفظ به PROfix من مستنداتك، لذلك يبقى تحت مجموعة أصول أو خصوم أو حقوق ملكية.',
+  '{name} holds a balance PROfixs keeps from your documents, so it stays under an asset, liability or equity group.': 'يحمل {name} رصيداً يحتفظ به PROfixs من مستنداتك، لذلك يبقى تحت مجموعة أصول أو خصوم أو حقوق ملكية.',
   '{name} holds entries of items, so it stays under groups of its own nature.': 'يحمل {name} قيود أصناف، لذلك يبقى تحت مجموعات من نفس طبيعته.',
 }

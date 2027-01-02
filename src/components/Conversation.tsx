@@ -1,5 +1,5 @@
 /* Messages with a customer or a lead (CRM stage 3b): what was written both ways by email and WhatsApp, on the lead, the deal, the
-   customer and the Conversations screen, and the form to write the next one or note one that went outside PROfix. */
+   customer and the Conversations screen, and the form to write the next one or note one that went outside PROfixs. */
 import { useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Mail, MessageCircle, NotebookPen, RotateCcw, Send } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -48,7 +48,7 @@ export function ConversationPanel({ about, closed }: { about: MsgAbout; closed?:
   </Section>
 }
 
-/** Write to someone, or note a message that was sent or received outside PROfix. */
+/** Write to someone, or note a message that was sent or received outside PROfixs. */
 export function MessageForm({ about, note }: { about: MsgAbout; note?: boolean }) {
   const { idx, server, serverAct, busy, closeDrawer } = useApp()
   const { data: th, error, reload } = useServerRead(server ? () => threadOnServer(about) : null, `thread:${about.kind}:${about.id}`), tpl = useServerRead(server ? templatesOnServer : null, 'templates')
@@ -63,7 +63,7 @@ function Compose({ th, about, note, reload, templates, quotes, busy, onSend }: {
   const [f, setF] = useState({ personId: first?.id ?? '', channel: (last?.channel ?? (first?.email ? 'Email' : 'WhatsApp')) as MsgChannel, subject: last?.channel === 'Email' && last.subject ? `Re: ${last.subject.replace(/^re:\s*/i, '')}` : '', body: '', templateId: '', quoteId: '', way: 'received' as 'received' | 'noted', on: nowUae() })
   const who = th.people.find(p => p.id === f.personId), wa = f.channel === 'WhatsApp', to = wa ? who?.whatsapp : who?.email
   const t = templates.find(x => x.id === f.templateId), list = templates.filter(x => x.channel === f.channel), approved = !!t?.waName
-  // from PROfix: email with a mail account; WhatsApp with the company's number, in own words only within a day of their last message
+  // from PROfixs: email with a mail account; WhatsApp with the company's number, in own words only within a day of their last message
   const sends = wa ? th.whatsapp && !!who && (approved || who.open) : th.email
   const pick = (id: string) => { const x = templates.find(y => y.id === id); setF(o => ({ ...o, templateId: id, ...(x ? { body: x.body, ...(x.subject ? { subject: x.subject } : {}) } : {}) })) }
   const problem = !who ? tr('Choose who it goes to.') : !to ? tr(wa ? 'This person has no mobile number.' : 'This person has no email address.') : !f.body.trim() ? tr('Write the message.') : !note && !wa && !f.subject.trim() ? tr('Write the subject of the email.') : note && !f.on ? tr('Say when it was.') : ''
@@ -88,6 +88,6 @@ function Compose({ th, about, note, reload, templates, quotes, busy, onSend }: {
       {!note && !(wa && approved && sends) && <DraftHelp about={about} channel={f.channel} to={who?.name ?? ''} filled={!!f.body.trim()} onDraft={(subject, body) => setF(o => ({ ...o, body, templateId: '', ...(subject ? { subject } : {}) }))} />}
       <Field label="Message" wide hint={!note && t ? tr('The words in { } are filled in when it is sent.') : undefined}><RichText key={f.channel} rows={8} format={richFormat(f.channel)} value={f.body} readOnly={!note && wa && approved && sends} maxLength={4000} onChange={body => setF(o => ({ ...o, body }))} data-testid="msg-body" /></Field>
     </div>
-    {!note && !sends && <p className="small muted" data-testid="msg-why">{tr(!wa ? 'Email sending is not set up yet. An administrator does it in Settings › Email Sending.' : th.whatsapp ? 'They have not written on WhatsApp in the last 24 hours, so WhatsApp takes only a template Meta has approved. Choose one, or open the message in your own WhatsApp.' : 'WhatsApp is not connected to PROfix, so the message opens in your own WhatsApp and is kept here.')}</p>}
+    {!note && !sends && <p className="small muted" data-testid="msg-why">{tr(!wa ? 'Email sending is not set up yet. An administrator does it in Settings › Email Sending.' : th.whatsapp ? 'They have not written on WhatsApp in the last 24 hours, so WhatsApp takes only a template Meta has approved. Choose one, or open the message in your own WhatsApp.' : 'WhatsApp is not connected to PROfixs, so the message opens in your own WhatsApp and is kept here.')}</p>}
   </Drawer>
 }

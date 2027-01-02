@@ -31,7 +31,7 @@ export async function sendDue(db: Db, companyId: string): Promise<{ sent: number
   })
   for (const m of got?.rows ?? []) {
     let error: string | null = null
-    try { await sendMail(got!.s, { to: [m.to_address], subject: m.subject, text: `${m.body}\n\nOpen PROfix to see it: the bell at the top, or Approvals.` }) } catch (e) { error = mailErrorText(e) }
+    try { await sendMail(got!.s, { to: [m.to_address], subject: m.subject, text: `${m.body}\n\nOpen PROfixs to see it: the bell at the top, or Approvals.` }) } catch (e) { error = mailErrorText(e) }
     await withCompany(db, companyId, async tx => {
       if (error === null) await tx.query(`UPDATE notification_outbox SET status='sent', sent_at=now(), last_error=NULL WHERE company_id=$1 AND id=$2`, [companyId, m.id])
       else {

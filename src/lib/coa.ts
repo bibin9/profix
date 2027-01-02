@@ -91,7 +91,7 @@ const keepsBalance = (a: Account) => !!a.system && (a.purpose ? !PL_PURPOSES.has
 export function moveBlock(a: Account, type: AccountType): string | undefined {
   if (a.type === type) return undefined
   if (a.bank && type !== 'Asset') return tf('{name} is a bank or cash account, so it stays under an asset group.', { name: a.name })
-  if (keepsBalance(a) && isPL(type)) return tf('{name} holds a balance PROfix keeps from your documents, so it stays under an asset, liability or equity group.', { name: a.name })
+  if (keepsBalance(a) && isPL(type)) return tf('{name} holds a balance PROfixs keeps from your documents, so it stays under an asset, liability or equity group.', { name: a.name })
   if (a.itemUse?.length) return tf('{name} holds entries of items, so it stays under groups of its own nature.', { name: a.name })
   return undefined
 }

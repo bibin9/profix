@@ -65,7 +65,7 @@ export function PurchaseReportsPage() {
   const exportBtn = usePageExport({ own: shown.length ? { excel: () => { files.excel(); toast('ok', `Exported ${def.name} to Excel.`) }, csv: () => { files.csv(); toast('ok', `Exported ${def.name} to CSV.`) } } : {}, allow: can('reports', 'export'), onBar: useOnReportBar(), testid: 'pur-export' })
   return <div className="report sales-reports" data-testid="purchase-reports">
     <PageHeader title="Purchase Reports" subtitle={<span className="muted">{tr('Every purchase report in one place, from supplier bills less purchase returns. Pick one, then group it, split it into columns and filter it in the row above the report.')}</span>} actions={exportBtn} />
-    <div className="print-header"><PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand><h1>{title}</h1><div>{period}</div></div>
+    <div className="print-header"><PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfixs</PrintBrand><h1>{title}</h1><div>{period}</div></div>
     <div className={cx('rb', side.off && 'list-away')}>
       <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="pur-list" bare><aside className="rb-side card" aria-label={tAria('Reports')}>
         <div className="rb-block"><div className="rb-head"><b>{tr('Purchases')}</b></div><div role="radiogroup" aria-label={tAria('Purchases')}><ul className="sr-list">

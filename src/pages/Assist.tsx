@@ -65,7 +65,7 @@ export function AssistPage() {
   }
   return (
     <div>
-      <PageHeader title="PROfix Assist" subtitle={<span className="muted">{tr('Forecasts, risks and checks worked out from your own records, chosen for your industry. Ask in plain words and it points you to the screen with the detail.')}</span>} />
+      <PageHeader title="PROfixs Assist" subtitle={<span className="muted">{tr('Forecasts, risks and checks worked out from your own records, chosen for your industry. Ask in plain words and it points you to the screen with the detail.')}</span>} />
       {SERVER && <SmartAlerts />}
       <div id="ai-ask"><Section className="assist-ask" title={<span><Sparkles size={16} aria-hidden /> {tr(aiOn ? 'Ask about your books' : 'Ask, or tell it what to do')} <AiBadge /></span>}>
         <form className="inline-form" onSubmit={e => { e.preventDefault(); if (q.trim()) go(q) }}>

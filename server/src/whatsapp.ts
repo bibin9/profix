@@ -1,5 +1,5 @@
 /*
- * The company's own WhatsApp Business number through Meta's Cloud API (CRM stage 3). PROfix sends templates Meta has approved,
+ * The company's own WhatsApp Business number through Meta's Cloud API (CRM stage 3). PROfixs sends templates Meta has approved,
  * and plain text only within 24 hours of the customer's last message, which is Meta's rule. What Meta reports back (sent,
  * delivered, read, failed) and what customers write arrives at /api/public/whatsapp, signed with the app's secret.
  * The token and the secret are sealed like the mail password and never leave the server.
@@ -65,7 +65,7 @@ async function call<T>(s: WaRow, method: 'GET' | 'POST', path: string, body?: un
     const late = (e as Error).name === 'TimeoutError'
     // a message that was sent off without an answer may have arrived, so it is not sent again by itself
     if (late && method === 'POST') throw new WaError('WhatsApp did not answer in time, so the message may have arrived. Check before you send it again.', -1, false)
-    throw new WaError('PROfix could not reach WhatsApp.', -2, true, true)
+    throw new WaError('PROfixs could not reach WhatsApp.', -2, true, true)
   }
   const j = await r.json().catch(() => ({})) as T & { error?: { code?: number; message?: string; error_data?: { details?: string } } }
   if (r.ok && !j.error) return j
