@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { parseXml, type XNode } from './tally.js'
+import { parseXml, tallyDate, type XNode } from './tally.js'
 
 /*
  * The live link from Tally (2 Jan 2027): what the connector on the Tally PC asks Tally, and the file it is downloaded as.
@@ -9,13 +9,13 @@ import { parseXml, type XNode } from './tally.js'
  * open. The requests are written here and not in the connector, so a change to them reaches every PC without a new download.
  * All of them export; the connector itself refuses to pass on anything else, so Tally is only ever read.
  */
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const ymd = (d: string) => d.replace(/-/g, '')
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+export const ymd = (d: string) => d.replace(/-/g, '')
 
 /** The companies open in Tally, each with two counters that move when a master or a voucher changes. */
 export const ASK_COMPANIES = '<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>PROfixs Companies</ID></HEADER><BODY><DESC>'
   + '<STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="PROfixs Companies" ISMODIFY="No"><TYPE>Company</TYPE>'
-  + '<NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>AltMstId</NATIVEMETHOD><NATIVEMETHOD>AltVchId</NATIVEMETHOD></COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>'
+  + '<NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>AltMstId</NATIVEMETHOD><NATIVEMETHOD>AltVchId</NATIVEMETHOD><NATIVEMETHOD>StartingFrom</NATIVEMETHOD><NATIVEMETHOD>BooksFrom</NATIVEMETHOD></COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>'
 
 /** Every master, as Gateway of Tally › Export › Masters writes them to a file. */
 export const askMasters = (company: string) => '<ENVELOPE><HEADER><TALLYREQUEST>Export Data</TALLYREQUEST></HEADER><BODY><EXPORTDATA><REQUESTDESC><REPORTNAME>List of Accounts</REPORTNAME>'
@@ -34,14 +34,14 @@ export function tallyText(b: Buffer): string {
 /** What Tally says instead of data, such as a company that is not open. */
 export const tallyRefusal = (xml: string) => /<LINEERROR>([\s\S]*?)<\/LINEERROR>/i.exec(xml)?.[1]?.trim() || (/^\s*<RESPONSE>([^<]+)<\/RESPONSE>\s*$/i.exec(xml)?.[1]?.trim() ?? '')
 
-export interface OpenCompany { name: string; masters: string; vouchers: string }
+export interface OpenCompany { name: string; masters: string; vouchers: string; /** the first day of its financial year, and of its books */ year?: string; books?: string }
 export function readCompanies(xml: string): OpenCompany[] {
   const out: OpenCompany[] = []
   const walk = (n: XNode) => {
     for (const k of n.kids) {
       const of = (t: string) => k.kids.find(x => x.tag === t)?.text ?? ''
       const name = k.tag === 'COMPANY' ? k.attrs.NAME || of('NAME') || of('NAME.LIST') : ''
-      if (name) { if (!out.some(c => c.name === name)) out.push({ name: name.slice(0, 200), masters: of('ALTMSTID').slice(0, 40), vouchers: of('ALTVCHID').slice(0, 40) }) } else walk(k)
+      if (name) { if (!out.some(c => c.name === name)) out.push({ name: name.slice(0, 200), masters: of('ALTMSTID').slice(0, 40), vouchers: of('ALTVCHID').slice(0, 40), year: tallyDate(of('STARTINGFROM')), books: tallyDate(of('BOOKSFROM')) }) } else walk(k)
     }
   }
   walk(parseXml(xml))

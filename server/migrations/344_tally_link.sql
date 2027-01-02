@@ -1,7 +1,7 @@
 -- 2 Jan 2027 (owner: "can we do the tally connector"): a live link from Tally. A small program on the PC where Tally is open reads
 -- Tally and sends what it reads here: new customers, suppliers, ledgers and items, and sales invoices as read-only history.
 -- Tally is only read. Nothing is saved before an administrator has seen what the first read holds and started the link.
--- Additive only: three new tables and two functions. To undo: server/db/undo/344_tally_link_undo.sql.
+-- Additive only: four new tables and two functions. To undo: server/db/undo/344_tally_link_undo.sql.
 CREATE TABLE tally_link (
   company_id     text PRIMARY KEY REFERENCES company(id),
   id             text NOT NULL,
@@ -23,6 +23,11 @@ CREATE TABLE tally_link (
   preview        jsonb,
   started_at     timestamptz,
   started_by     text,
+  -- what the first read brings in: masters with the balances of the day before start_date, or masters only
+  bring          text NOT NULL DEFAULT 'masters' CHECK (bring IN ('all','masters')),
+  start_date     date,
+  -- what Tally is still to be asked for those balances: [{"part","item"}]
+  opening_asks   jsonb NOT NULL DEFAULT '[]',
   paused         boolean NOT NULL DEFAULT false,
   asked_at       timestamptz,
   -- after a read that failed, the next try waits until then (Sync now clears it)
@@ -43,7 +48,7 @@ CREATE TABLE tally_link_log (
   company_id text NOT NULL REFERENCES company(id),
   id         bigserial,
   at         timestamptz NOT NULL DEFAULT now(),
-  kind       text NOT NULL CHECK (kind IN ('masters','sales')),
+  kind       text NOT NULL CHECK (kind IN ('masters','sales','opening')),
   ok         boolean NOT NULL,
   summary    jsonb NOT NULL DEFAULT '{}',
   PRIMARY KEY (company_id, id)
@@ -56,10 +61,17 @@ CREATE TABLE tally_link_record (
   name       text NOT NULL,
   PRIMARY KEY (company_id, tally_company, guid)
 );
+-- Tally's answers for the opening balances, kept until the link is started
+CREATE TABLE tally_link_opening (
+  company_id text NOT NULL REFERENCES company(id),
+  part       text NOT NULL,
+  body       text NOT NULL,
+  PRIMARY KEY (company_id, part)
+);
 CREATE INDEX sales_history_source ON sales_history (company_id, source, doc_date);
 
 DO $$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['tally_link','tally_link_log','tally_link_record'] LOOP
+  FOREACH t IN ARRAY ARRAY['tally_link','tally_link_log','tally_link_record','tally_link_opening'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY company_scope ON %I USING (company_id = app_company_id()) WITH CHECK (company_id = app_company_id())', t);
   END LOOP;

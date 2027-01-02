@@ -33,7 +33,7 @@ const history = async () => (await owner.query(`SELECT voucher_no AS no, qty::fl
 const rest = () => owner.query(`UPDATE tally_link SET masters_at=masters_at - interval '20 min', sales_at=sales_at - interval '20 min', hold_until=NULL`)
 
 test('only an administrator sees, connects, changes, starts or disconnects it', async () => {
-  for (const c of [FIN, SAL, WH]) for (const [m, u] of [['GET', ''], ['POST', '/connector'], ['PUT', ''], ['POST', '/start'], ['POST', '/sync'], ['DELETE', '']] as const)
+  for (const c of [FIN, SAL, WH]) for (const [m, u] of [['GET', ''], ['POST', '/connector'], ['PUT', ''], ['POST', '/start'], ['POST', '/opening'], ['POST', '/sync'], ['DELETE', '']] as const)
     assert.equal((await call(m, `/tally-link${u}`, c, m === 'GET' || m === 'DELETE' ? undefined : {})).statusCode, 403, `${m} ${u}`)
   assert.equal((await app.inject({ method: 'GET', url: '/api/tally-link' })).statusCode, 401)
   assert.equal((await state()).step, 'install')
@@ -64,7 +64,7 @@ test('the company is chosen from the ones open in Tally, and every question only
   assert.deepEqual((await state()).companies, [CO, 'Other Co'])
   assert.equal((await call('PUT', '/tally-link', OWN, { tallyCompany: 'Not Open' })).statusCode, 400)
   assert.equal((await call('POST', '/tally-link/start', OWN, {})).statusCode, 400, 'nothing to check yet')
-  assert.equal((await call('PUT', '/tally-link', OWN, { tallyCompany: CO, salesFrom: day(-40) })).statusCode, 200)
+  assert.equal((await call('PUT', '/tally-link', OWN, { tallyCompany: CO, salesFrom: day(-40), bring: 'masters' })).statusCode, 200)
   const j = (await hello()).jobs
   assert.deepEqual(j.map(x => x.id), ['masters']); assert.match(j[0]!.xml, /<SVCURRENTCOMPANY>Sand &amp; Sea LLC</); assert.match(j[0]!.xml, /^<ENVELOPE><HEADER><TALLYREQUEST>Export Data</)
 })
@@ -152,6 +152,7 @@ test('disconnected: the key stops, the records stay, and connecting again adds n
 
 test('reading: encodings, company names, months', () => {
   assert.equal(tallyText(Buffer.from('<A/>', 'utf16le')), '<A/>'); assert.equal(tallyText(Buffer.from('\ufeff<A>م</A>', 'utf8')), '<A>م</A>')
-  assert.deepEqual(readCompanies('<X><COMPANY><NAME TYPE="String">A &amp; B</NAME><ALTMSTID> 7</ALTMSTID></COMPANY></X>'), [{ name: 'A & B', masters: '7', vouchers: '' }])
+  assert.deepEqual(readCompanies('<X><COMPANY><NAME TYPE="String">A &amp; B</NAME><ALTMSTID> 7</ALTMSTID></COMPANY></X>'), [{ name: 'A & B', masters: '7', vouchers: '', year: '', books: '' }])
+  assert.equal(readCompanies('<X><COMPANY NAME="A"><STARTINGFROM TYPE="Date">20240401</STARTINGFROM></COMPANY></X>')[0]!.year, '2024-04-01')
   assert.deepEqual(months('2026-01-30', '2026-03-02'), [{ from: '2026-01-30', to: '2026-01-31' }, { from: '2026-02-01', to: '2026-02-28' }, { from: '2026-03-01', to: '2026-03-02' }])
 })

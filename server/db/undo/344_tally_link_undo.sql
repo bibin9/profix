@@ -2,6 +2,7 @@
 DROP FUNCTION IF EXISTS tally_link_pair(text, text, text);
 DROP FUNCTION IF EXISTS tally_link_company(text);
 DROP INDEX IF EXISTS sales_history_source;
+DROP TABLE IF EXISTS tally_link_opening;
 DROP TABLE IF EXISTS tally_link_record;
 DROP TABLE IF EXISTS tally_link_log;
 DROP TABLE IF EXISTS tally_link;

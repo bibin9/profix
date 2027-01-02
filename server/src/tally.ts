@@ -39,9 +39,9 @@ export function parseXml(xml: string): XNode {
 }
 const kid = (n: XNode | undefined, tag: string) => n?.kids.find(k => k.tag === tag)
 const kids = (n: XNode | undefined, tag: string) => n?.kids.filter(k => k.tag === tag) ?? []
-const txt = (n: XNode | undefined, ...tags: string[]) => { for (const t of tags) { const v = kid(n, t)?.text; if (v && !/^\W*Not Applicable$/.test(v)) return v } return '' }
-function findAll(n: XNode, tag: string, out: XNode[] = []) { for (const k of n.kids) { if (k.tag === tag) out.push(k); else findAll(k, tag, out) } return out }
-function names(n: XNode) {
+export const txt = (n: XNode | undefined, ...tags: string[]) => { for (const t of tags) { const v = kid(n, t)?.text; if (v && !/^\W*Not Applicable$/.test(v)) return v } return '' }
+export function findAll(n: XNode, tag: string, out: XNode[] = []) { for (const k of n.kids) { if (k.tag === tag) out.push(k); else findAll(k, tag, out) } return out }
+export function names(n: XNode) {
   const list = kids(kid(kid(n, 'LANGUAGENAME.LIST'), 'NAME.LIST'), 'NAME').map(x => x.text).filter(Boolean)
   const name = n.attrs.NAME || list[0] || txt(n, 'NAME')
   return { name, aliases: list.filter(x => x !== name) }
@@ -109,7 +109,10 @@ function anyTrn(n: XNode): string {
 
 export function readTally(xml: string): TallyFile {
   if (!/<ENVELOPE|<TALLYMESSAGE|<LEDGER|<STOCKITEM/i.test(xml)) throw new Error('This does not look like a Tally XML export. In Tally choose Export › Masters, format XML.')
-  const root = parseXml(xml)
+  return readTallyTree(parseXml(xml))
+}
+/** The same for an answer already taken apart (the live link puts the balances of a date into it first: tallyOpening.ts). */
+export function readTallyTree(root: XNode): TallyFile {
   const parentOf = new Map(findAll(root, 'GROUP').map(g => [names(g).name.toLowerCase(), txt(g, 'PARENT')]))
   /** A user group chains up to a reserved group: Retail Debtors › Sundry Debtors. */
   const rootGroup = (p: string) => {
