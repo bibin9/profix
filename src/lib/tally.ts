@@ -57,7 +57,8 @@ function names(n: XNode) {
 }
 /** "100 Nos", "-1,250.00", "12.50/Nos" → the number. */
 const qtyOf = (s: string) => { const m = s.replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : 0 }
-const amt = (s: string) => parseNum(s) ?? 0
+/** The amount in the base currency: a foreign balance is written "-$100.00 @ AED 3.67/$ = -AED 367.00". */
+const amt = (s: string) => { const v = (s.includes('=') ? s.slice(s.lastIndexOf('=') + 1) : s).trim(), n = parseNum(v.replace(/^(\(-\)|-)?\s*[^\d.,-]*/, '')) ?? 0; return /^(\(-\)|-)/.test(v) ? -Math.abs(n) : n }
 
 /* ---------------- what is in the file ---------------- */
 export interface TallyLedger { name: string; parent: string; root: string; opening: number; bills: { ref: string; date: string; amount: number; days?: number }[]; phone: string; email: string; contact: string; city: string; trn: string; creditDays?: number; creditLimit?: number }
@@ -145,7 +146,9 @@ export function tallyParts(t: TallyFile, d: Data, godownMap: Record<string, stri
     if (l.root === 'Sundry Debtors' || l.root === 'Sundry Creditors') {
       const cust = l.root === 'Sundry Debtors', sign = cust ? -1 : 1 // a customer owes us a debit (negative in Tally)
       const base = { name: l.name, contact: l.contact, phone: l.phone, email: l.email, city: l.city, trn: l.trn, creditDays: S(l.creditDays), ...(cust ? { creditLimit: S(l.creditLimit) } : {}) }
-      const bills = l.bills.length ? l.bills : l.opening ? [{ ref: '', date: '', amount: l.opening, days: undefined }] : []
+      // what the bills do not cover is on account in Tally: it comes in too, so the balance is right
+      const rest = l.bills.length ? round2(l.opening - l.bills.reduce((s, b) => s + b.amount, 0)) : 0
+      const bills = l.bills.length ? [...l.bills, ...(rest ? [{ ref: 'On account', date: '', amount: rest, days: undefined }] : [])] : l.opening ? [{ ref: '', date: '', amount: l.opening, days: undefined }] : []
       const out = cust ? customers : suppliers
       if (!bills.length) out.push(rec(base, line))
       bills.forEach((b, j) => out.push(rec({ ...(j ? { name: l.name } : base), openingBalance: S(sign * b.amount), openingRef: b.ref, openingDate: b.date, dueDate: '' }, line)))
@@ -209,7 +212,7 @@ export const sampleTallyXml = (t = new Date()) => { const ago = (n: number) => n
    <TALLYMESSAGE xmlns:UDF="TallyUDF"><STOCKGROUP NAME="Cables" ACTION="Create"><PARENT>Electrical</PARENT></STOCKGROUP></TALLYMESSAGE>
    <TALLYMESSAGE xmlns:UDF="TallyUDF"><STOCKGROUP NAME="Consumables" ACTION="Create"><PARENT>Primary</PARENT></STOCKGROUP></TALLYMESSAGE>
    <TALLYMESSAGE xmlns:UDF="TallyUDF"><STOCKITEM NAME="LED Bulb 9W E27" ACTION="Create"><PARENT>Lamps</PARENT><BASEUNITS>Nos</BASEUNITS><OPENINGBALANCE> 500 Nos</OPENINGBALANCE><OPENINGVALUE>-2100.00</OPENINGVALUE><OPENINGRATE>4.20/Nos</OPENINGRATE>
-    <STANDARDPRICELIST.LIST><DATE>20260401</DATE><RATE>7.50/Nos</RATE></STANDARDPRICELIST.LIST>
+    <STANDARDPRICELIST.LIST><DATE>20260401</DATE><RATE>8.50/Nos</RATE></STANDARDPRICELIST.LIST>
     <BATCHALLOCATIONS.LIST><GODOWNNAME>Main Location</GODOWNNAME><BATCHNAME>Primary Batch</BATCHNAME><OPENINGBALANCE> 500 Nos</OPENINGBALANCE><OPENINGVALUE>-2100.00</OPENINGVALUE><OPENINGRATE>4.20/Nos</OPENINGRATE></BATCHALLOCATIONS.LIST>
    </STOCKITEM></TALLYMESSAGE>
    <TALLYMESSAGE xmlns:UDF="TallyUDF"><STOCKITEM NAME="Copper Cable 2.5 sq mm" ACTION="Create"><PARENT>Cables</PARENT><BASEUNITS>Mtr</BASEUNITS><OPENINGBALANCE> 1200 Mtr</OPENINGBALANCE><OPENINGVALUE>-2220.00</OPENINGVALUE>

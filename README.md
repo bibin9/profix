@@ -299,21 +299,26 @@ For a company moving from Tally, another system or spreadsheets.
     an opening balance, dates in closed books and so on. *Records already here* can be updated from the file or left
     alone. Good rows import in one step; rows with errors are left out and *Download rows with errors* gives them
     back as a CSV to fix. Each import is written to the Audit Log.
-- **From Tally** (the second tab on Data Import). In TallyPrime press Alt+E › Masters, *All Masters*, XML (Tally.ERP 9:
-  Display › List of Accounts › Alt+E). The file (UTF-16 or UTF-8) is read in the browser:
+- **From Tally** (the second tab on Data Import): three steps, one on screen at a time (`src/components/TallyImport.tsx`).
+  1. *Export from Tally*: TallyPrime Alt+E › Masters › C: *All Masters*, *Export closing balance as opening balance* Yes,
+     *Closing balance as on* the day before the start date, XML. Tally.ERP 9: Display › List of Accounts › Alt+E.
+  2. *Check*: **Masters and balances** or **Masters only** (lists now, amounts at go-live), the start date, the branch, a
+     warehouse for each godown (*+ New* opens on top), a small trial balance, and the rows of each part.
+  3. *Done*: what was added, with links to the Trial Balance, Customer Balances and stock.
+
+  The file may be UTF-16 or UTF-8. What comes across:
   - ledgers under **Sundry Debtors** and **Sundry Creditors** (through any sub-groups) become customers and suppliers
-    with contact, TRN, credit period and limit, and each **bill-wise** opening bill as an open invoice or bill;
-  - every other ledger goes into the chart of accounts under the matching Tally group (Bank OD and Secured or
-    Unsecured Loans under Loans (Liability)), and its opening balance into the opening trial balance; *Profit & Loss
-    A/c* goes to Retained Earnings and *Cash* to Petty Cash;
+    with contact, TRN, credit period and limit, and each **bill-wise** opening bill as an open invoice or bill. What the
+    bills do not cover comes in as *On account*, or as an advance;
+  - every other ledger goes into the chart of accounts under the matching Tally group, with the company's own sub-groups
+    (server), and its balance into the opening trial balance; *Profit & Loss A/c* goes to Retained Earnings and *Cash* to
+    Petty Cash. A foreign currency balance is taken in the base currency;
   - stock items become items (unit, stock group and category, standard cost and price, HSN, batch-wise), with their
-    opening stock by godown and batch with expiry. Each godown is mapped to a warehouse on screen.
-  The same row checks run on the whole company first, in order (ledgers before their balances, items before their
-  stock), and one click imports it all. Because Tally's opening balances balance with the stock value, Opening
-  Balance Equity is left unchanged. *Try the sample Tally file* loads a small export (Desert Rose Electricals LLC)
-  to show it; *Download the sample* saves it.
-  Not brought across: vouchers (start posting here from the go-live date), alternate units of an item, cost centres,
-  and Tally user-defined fields.
+    alternate or compound units as packs (server) and their opening stock by godown and batch with expiry.
+  A difference in Tally's own figures stays in Opening Balance Equity and is explained under the table. *Try the sample
+  Tally file* loads a small export (Desert Rose Electricals LLC); *Download the sample* saves it.
+  Not brought across: vouchers (start posting here from the start date; past sales can come in as history), stock below
+  zero, cost centres and Tally user-defined fields.
 
 ## Multi-company (multi-tenant SaaS)
 

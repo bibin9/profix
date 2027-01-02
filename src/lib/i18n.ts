@@ -43,6 +43,7 @@ import { DEC26_AR } from './i18n-dec26'
 import { DEC28_AR, DEC28_COUNT_AR } from './i18n-dec28'
 import { DEC29_AR } from './i18n-dec29'
 import { DEC30_AR } from './i18n-dec30'
+import { TALLY_AR } from './i18n-tally'
 import { DEC31_AR, DEC31_COUNT_AR } from './i18n-dec31'
 import { JAN1_AR } from './i18n-jan1'
 import { UAT31_AR, UAT31_COUNT_AR } from './i18n-uat31'
@@ -282,6 +283,7 @@ for (const [k, v] of Object.entries(EINVSEND_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EINVPROVIDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC25_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EXPIRY_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(TALLY_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HELP_ASK_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(COPY_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(NOTES_AR)) if (!(k in AR)) AR[k] = v

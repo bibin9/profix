@@ -1969,6 +1969,51 @@ html.dark .einv-pdf { background: #3a2a0a; border-color: #78350f; color: #fde68a
 .imp-steps { margin: 0 0 6px; padding-inline-start: 18px; line-height: 1.6; }
 .imp-steps kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; background: var(--surface-3); }
 .imp-godowns { max-width: 560px; margin: 8px 0; }
+.tally-steps .doc-steps { max-width: 620px; flex-wrap: nowrap; }
+.tally-steps .doc-steps li { flex: 1 1 0; }
+.tally-steps .doc-steps li:last-child { flex: 0 0 auto; }
+section.card > .imp-steps { margin-top: 4px; margin-bottom: 4px; padding-inline-start: 20px; }
+.imp-steps > li { margin-bottom: 10px; }
+.tally-set { display: grid; grid-template-columns: max-content max-content; gap: 1px; margin: 6px 0 0; width: fit-content; max-width: 100%; background: var(--line-2); border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; font-size: .95em; }
+.tally-set > div { display: contents; }
+.tally-set dt, .tally-set dd { margin: 0; padding: 5px 12px; background: var(--card); overflow-wrap: anywhere; }
+.tally-set dd { font-weight: 600; }
+.toolbar.tally-opts { gap: 12px 18px; align-items: flex-start; }
+.tally-opts > .tf { align-content: start; }
+.tally-opts .seg { min-height: 38px; }
+.tally-opts :is(select, input[type=date]) { min-height: 38px; }
+.tally-opts .seg button { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 500; }
+.tally-godowns { display: grid; gap: 8px; max-width: 620px; margin-top: 4px; margin-bottom: 14px; }
+.tally-godowns label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; align-items: center; }
+.tally-godowns label > span:first-child { overflow-wrap: anywhere; }
+.tally-godowns .ms-pick, .tally-godowns .ms-sel, .tally-godowns select { width: 100%; max-width: 100%; }
+.tally-godowns select { min-height: 36px; font-size: 15px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; background: var(--card); color: var(--text); }
+.tally-tb { max-width: 620px; margin-top: 4px; margin-bottom: 14px; }
+.tally-tb table { width: 100%; }
+.tally-tb table.dt tfoot :is(td, th) { position: static; }
+.tally-tb p { margin: 8px 0 0; }
+.tally-tb .num { white-space: nowrap; }
+.callout.tally-notes { display: block; border-color: var(--line); }
+.tally-notes > summary { cursor: pointer; }
+.tally-notes ul, .tally-err ul { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.tally-notes li { color: var(--text); }
+.tally-added { margin: 0 0 10px; display: grid; gap: 3px; }
+.tally-done > .imp-done { margin: 4px 0 10px; }
+.tally-tap { margin-bottom: 6px; }
+details.tsh > summary { display: flex; align-items: center; gap: 8px; padding: 12px 16px; cursor: pointer; }
+details.tsh > .tsh-body { padding: 0 16px 14px; }
+@media (max-width: 700px) {
+  .tally-steps .doc-steps li { flex-direction: column; text-align: center; gap: 5px; flex: 1 1 0; }
+  .tally-steps .doc-steps li:last-child { flex: 1 1 0; }
+  .tally-steps .ds-text { white-space: normal; align-items: center; }
+  .tally-set { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tally-set dt, .tally-set dd { padding: 5px 8px; }
+  .tally-opts .tf, .tally-opts .tf .ms-pick, .tally-opts .tf .ms-pick > .ms-sel, .tally-opts .tf select, .tally-opts .tf input[type=date] { width: 100%; max-width: 100%; }
+  .tally-opts .seg { display: flex; } .tally-opts .seg button { flex: 1; }
+  .tally-godowns label { grid-template-columns: 1fr; gap: 3px; }
+  .tally-tb table.dt { display: table; } .tally-tb table.dt :is(th, td) { padding-inline: 6px; white-space: normal; } .tally-tb table.dt .num { white-space: nowrap; } .tally-tb .badge { display: table; margin-top: 2px; }
+  .imp-table :is(th, td):first-child { display: none; } .imp-table td { white-space: normal; overflow-wrap: anywhere; } .imp-table td[colspan] { display: table-cell; }
+}
 .imp-parts { display: grid; gap: 8px; margin-bottom: 10px; }
 .imp-part { padding: 0; overflow: hidden; }
 .imp-part-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; background: none; border: 0; cursor: pointer; color: inherit; font: inherit; text-align: start; flex-wrap: wrap; }

@@ -1,19 +1,18 @@
-import { WrapSelect } from '../components/MasterSelect'
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Download, FileSpreadsheet, FileUp, Upload } from 'lucide-react'
+import { CheckCircle2, Download, FileSpreadsheet, Upload } from 'lucide-react'
 import { useApp, type Route } from '../lib/store'
 import { Badge, Btn, PageHeader, Section } from '../components/ui'
-import { applyRows, checkRows, defaultOptions, exportRows, importDef, IMPORT_DEFS, missingValues, mapColumns, parseDelimited, previewBundle, runBundle, sampleRows, templateHeader, toRecords,
+import { applyRows, checkRows, defaultOptions, exportRows, importDef, IMPORT_DEFS, missingValues, mapColumns, parseDelimited, sampleRows, templateHeader, toRecords,
   type CheckedRow, type ColumnMap, type ImportKind, type ImportOptions, type ImportRecord, type ImportResult } from '../lib/dataimport'
-import { readTally, sampleTallyXml, tallyParts, guessWarehouse, type TallyFile } from '../lib/tally'
 import { xlsxRows } from '../lib/bankformats'
 import { employeesForImport, importOnServer } from '../lib/importServer'
-import { api, listValueOnServer, SERVER } from '../lib/server'
+import { listValueOnServer } from '../lib/server'
 import type { Employee } from '../lib/types'
 import { t as tx, tf, tAttr } from '../lib/i18n'
-import { TallySalesImport } from '../components/TallySalesImport'
+import { TallyImport } from '../components/TallyImport'
+import { RowsTable } from '../components/ImportRows'
 import { downloadBytes, writeSheet } from '../lib/xlsx'
-import { csvEscape, cx, downloadText, fmtAED, fmtDate, today } from '../lib/util'
+import { csvEscape, cx, downloadText, fmtDate } from '../lib/util'
 
 /** Opened from another screen (Items, Customers, Employees…) on one kind of import. */
 let pendingKind: ImportKind | 'tally' | undefined
@@ -24,10 +23,6 @@ const COUNT: Partial<Record<ImportKind, (d: import('../lib/types').Data) => numb
   employees: d => d.employees.filter(e => e.status !== 'Left').length, accounts: d => d.accounts.length, 'ledger-balances': d => (d.openingBatches ?? []).length,
   units: d => (d.units ?? []).filter(u => !u.compound).length,
 }
-const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-const TONE = { new: 'green', update: 'blue', skip: 'neutral', error: 'red' } as const
-const WORD = { new: 'New', update: 'Update', skip: 'Skip', error: 'Error' } as const
-
 /** Settings › Data Import: move from another system or from spreadsheets. */
 export function DataImportPage() {
   const [source, setSource] = useState<'file' | 'tally'>(() => (pendingKind === 'tally' ? 'tally' : 'file'))
@@ -37,11 +32,11 @@ export function DataImportPage() {
       <PageHeader title="Data Import" subtitle={<span className="muted">Moving from Tally, another system or spreadsheets? Bring in your items, opening stock, customers, suppliers, employees, ledgers and opening balances in bulk. Every row is checked first: you see what will be added, what will be updated and what needs fixing, and nothing is saved until you click Import.</span>} />
       <div className="toolbar slim">
         <div className="seg" role="tablist" aria-label={tAttr('Import from')}>
-          <button role="tab" aria-selected={source === 'file'} className={source === 'file' ? 'on' : ''} onClick={() => setSource('file')} data-testid="imp-src-file">From Excel or CSV</button>
-          <button role="tab" aria-selected={source === 'tally'} className={source === 'tally' ? 'on' : ''} onClick={() => setSource('tally')} data-testid="imp-src-tally">From Tally</button>
+          <button role="tab" aria-selected={source === 'file'} className={source === 'file' ? 'on' : ''} onClick={() => setSource('file')} data-testid="imp-src-file">{tx('From Excel or CSV')}</button>
+          <button role="tab" aria-selected={source === 'tally'} className={source === 'tally' ? 'on' : ''} onClick={() => setSource('tally')} data-testid="imp-src-tally">{tx('From Tally')}</button>
         </div>
       </div>
-      {source === 'file' ? <FileImport kind={kind} setKind={setKind} /> : <><TallyImport />{SERVER && <TallySalesImport />}</>}
+      {source === 'file' ? <FileImport kind={kind} setKind={setKind} /> : <TallyImport />}
     </div>
   )
 }
@@ -183,139 +178,5 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
           <ul className="small plain">{failed.map((f, i) => <li key={i}>{f.line ? `Row ${f.line} · ` : ''}<b>{f.label}</b>: {f.message}</li>)}</ul></div>}
       </>}
     </Section>}
-  </>
-}
-
-function RowsTable({ rows, testid, max = 300 }: { rows: CheckedRow[]; testid: string; max?: number }) {
-  if (!rows.length) return <p className="small muted">No rows to show.</p>
-  return <div className="card table-card imp-table"><table className="dt compact-table" data-testid={testid}><thead><tr><th className="num">Row</th><th>Record</th><th>Status</th><th>Checks</th></tr></thead>
-    <tbody>{rows.slice(0, max).map(r => <tr key={r.line + r.label} className={cx(r.status === 'error' && 'imp-row-err')} data-status={r.status}>
-      <td className="num muted">{r.line}</td><td>{r.label}</td><td><Badge tone={TONE[r.status]}>{WORD[r.status]}</Badge></td>
-      <td className="small">{r.errors.map((e, i) => <div key={i} className="imp-err">{e}</div>)}{r.notes.map((e, i) => <div key={'n' + i} className="muted">{e}</div>)}</td></tr>)}
-      {rows.length > max && <tr><td colSpan={4} className="muted small">…and {rows.length - max} more rows.</td></tr>}</tbody></table></div>
-}
-
-/* ---------------- a whole Tally company ---------------- */
-const PART_LABEL: Record<ImportKind, string> = { accounts: 'Ledgers → chart of accounts', customers: 'Sundry Debtors → customers', suppliers: 'Sundry Creditors → suppliers', items: 'Stock items → items', 'opening-stock': 'Opening stock by godown and batch', 'ledger-balances': 'Ledger opening balances', employees: 'Employees', units: 'Units → units of measure' }
-/** What the server says a Tally file would bring in (server/src/routes/imports.ts). */
-interface TallyPlan {
-  tallyCompany: string; errors: string[]; warnings: string[]; branchId: string | null
-  newAccounts: { name: string; type: string; group: string }[]; balances: { name: string; debit: string; credit: string }[]
-  customers: { name: string; existing: string | null; bills: { ref: string; date: string; amount: string }[]; advance: string }[]; suppliers: TallyPlan['customers']
-  items: { name: string; existing: string | null; uom: string; category: string; cost: string; price: string; lots: { godown: string; batch: string; qty: number; value: number }[] }[]
-  units: { tally: string; uom: string; create: boolean }[]
-  totals: { stockValue: string; receivables: string; payables: string; customerAdvances: string; supplierAdvances: string; ledgerDebits: string; ledgerCredits: string; difference: string }
-}
-const tallyBody = (xml: string, date: string, godownMap: Record<string, string>, defaultWh: string, branchId: string) => ({ xml, date, godownMap, ...(defaultWh ? { defaultWh } : {}), ...(branchId ? { branchId } : {}) })
-/** The server's plan as the rows of each part: new ones are added, ones already here are kept as they are. */
-function planParts(p: TallyPlan): { kind: ImportKind; rows: CheckedRow[] }[] {
-  const row = (line: number, label: string, isNew: boolean, notes: string[]): CheckedRow => ({ line, values: {}, status: isNew ? 'new' : 'skip', label, errors: [], notes: isNew ? notes : [tx('Already here: kept as it is.'), ...notes] })
-  const party = (list: TallyPlan['customers']) => list.map((c, i) => row(i + 1, c.name, !c.existing, [...c.bills.map(b => `${b.ref} · ${fmtDate(b.date)} · ${fmtAED(Number(b.amount))}`), ...(Number(c.advance) ? [`${tx('Advance')} ${fmtAED(Number(c.advance))}`] : [])]))
-  const lots = p.items.flatMap(it => it.lots.map(l => ({ it, l })))
-  return ([
-    { kind: 'accounts', rows: p.newAccounts.map((a, i) => row(i + 1, a.name, true, [`${a.type} · ${a.group}`])) },
-    { kind: 'customers', rows: party(p.customers) }, { kind: 'suppliers', rows: party(p.suppliers) },
-    { kind: 'units', rows: p.units.map((u, i) => row(i + 1, u.tally === u.uom ? u.uom : `${u.tally} → ${u.uom}`, u.create, [])) },
-    { kind: 'items', rows: p.items.map((x, i) => row(i + 1, x.name, !x.existing, [[x.category, x.uom, `${tx('Cost')} ${x.cost}`, `${tx('Price')} ${x.price}`].filter(Boolean).join(' · ')])) },
-    { kind: 'opening-stock', rows: lots.map(({ it, l }, i) => row(i + 1, it.name, true, [`${l.qty} ${it.uom} · ${l.godown}${l.batch ? ` · ${l.batch}` : ''} · ${fmtAED(l.value)}`])) },
-    { kind: 'ledger-balances', rows: p.balances.map((b, i) => row(i + 1, b.name, true, [Number(b.debit) ? `${tx('Debit')} ${fmtAED(Number(b.debit))}` : `${tx('Credit')} ${fmtAED(Number(b.credit))}`])) },
-  ] as { kind: ImportKind; rows: CheckedRow[] }[]).filter(x => x.rows.length)
-}
-
-function TallyImport() {
-  const { data, act, user, toast, can, server, serverAct, busy, prefs, branchesAllowed } = useApp()
-  const [xml, setXml] = useState('')
-  const [plan, setPlan] = useState<TallyPlan | null>(null)
-  const branches = data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
-  const [branch, setBranch] = useState(prefs.branch !== 'all' ? prefs.branch : branches[0]?.id ?? '')
-  const [t, setT] = useState<TallyFile | null>(null)
-  const [fileName, setFileName] = useState('')
-  const [map, setMap] = useState<Record<string, string>>({})
-  const [o, setO] = useState<ImportOptions>(() => ({ ...defaultOptions(data), date: today() }))
-  const [open, setOpen] = useState<string>('')
-  const [done, setDone] = useState<ImportResult[] | null>(null)
-  const read = (xml: string, name: string) => {
-    try {
-      const f = readTally(xml, data)
-      setT(f); setFileName(name); setDone(null); setXml(xml); setPlan(null)
-      setMap(Object.fromEntries(f.godowns.map(g => [g, guessWarehouse(data, g, o.wh)])))
-    } catch (e) { toast('err', (e as Error).message) }
-  }
-  // Tally writes its XML in UTF-16 (Unicode) by default, sometimes in UTF-8
-  const onFile = async (f?: File) => {
-    if (!f) return
-    const b = new Uint8Array(await f.arrayBuffer())
-    const enc = b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : (b[0] === 0xff && b[1] === 0xfe) || b[1] === 0 ? 'utf-16le' : 'utf-8'
-    read(new TextDecoder(enc).decode(b), f.name)
-  }
-  const built = useMemo(() => (t ? tallyParts(t, data, map) : null), [t, data, map])
-  const demoPre = useMemo(() => (!server && built ? previewBundle(data, built.parts, o, user.id) : null), [server, built, data, o, user.id])
-  // server: the file is planned there, and what the plan says is what the import does
-  useEffect(() => {
-    if (!server || !t || !xml) return
-    let live = true
-    api<TallyPlan>('POST', '/import/tally/preview', tallyBody(xml, o.date, map, o.wh, branch)).then(x => { if (live) setPlan(x) }, e => { if (live) toast('err', (e as Error).message) })
-    return () => { live = false }
-  }, [server, t, xml, map, o.date, o.wh, branch, data]) // eslint-disable-line react-hooks/exhaustive-deps
-  const pre = server ? (plan ? { checks: planParts(plan), error: plan.errors.join(' ') } : null) : demoPre
-  const errors = pre?.checks.reduce((s, c) => s + c.rows.filter(r => r.status === 'error').length, 0) ?? 0
-  const ready = pre?.checks.reduce((s, c) => s + c.rows.filter(r => r.status === 'new' || r.status === 'update').length, 0) ?? 0
-  const allowed = server ? can('settings', 'create') : can('finance', 'post') && can('inventory', 'post') && can('crm', 'create')
-  const runOnServer = async () => {
-    const parts = pre!.checks
-    const r = await serverAct(() => api<{ importId: string }>('POST', '/import/tally', tallyBody(xml, o.date, map, o.wh, branch)), () => tx('Tally data imported. Check Finance › Trial Balance against Tally’s opening trial balance.'))
-    if (r) { setDone(parts.map(c => ({ kind: c.kind, created: c.rows.filter(x => x.status === 'new').length, updated: 0, skipped: 0, failed: 0, posted: [], refs: [] }))); setT(null); setXml(''); setPlan(null) }
-  }
-  const run = () => {
-    if (server) { void runOnServer(); return }
-    let res: ImportResult[] = []
-    if (built && act(dd => { res = runBundle(dd, built.parts, o, user.id).results }, () => `Tally data imported: ${res.reduce((s, r) => s + r.created, 0)} records added, ${res.reduce((s, r) => s + r.updated, 0)} updated.`)) { setDone(res); setT(null) }
-  }
-  return <>
-    <Section title="1. Export from Tally">
-      <ol className="imp-steps small">
-        <li><b>TallyPrime:</b> open the company, press <kbd>Alt</kbd>+<kbd>E</kbd> (Export) › <b>Masters</b>. Set <b>Type of masters</b> to <i>All Masters</i>, <b>File format</b> to <i>XML (Data Interchange)</i>, and export.</li>
-        <li><b>Tally.ERP 9:</b> Gateway of Tally › Display › List of Accounts, press <kbd>Alt</kbd>+<kbd>E</kbd>, choose <i>XML</i> and <i>All Masters</i>, then export.</li>
-        <li>Ledgers come with their opening balances (bill-wise for parties), and stock items with their opening stock by godown and batch. Vouchers are not brought in: post new transactions here from your go-live date.</li>
-      </ol>
-      <div className="imp-actions">
-        <label className="btn btn-primary"><FileUp size={15} aria-hidden /> Choose the Tally XML file<input type="file" accept=".xml,.txt" hidden onChange={e => { void onFile(e.target.files?.[0]); e.target.value = '' }} data-testid="tally-file" /></label>
-        <Btn variant="ghost" onClick={() => read(sampleTallyXml(), 'Sample Tally export (Desert Rose Electricals LLC)')} data-testid="tally-sample">Try the sample Tally file</Btn>
-        <Btn variant="ghost" icon={<Download size={15} />} onClick={() => downloadText('sample-tally-masters.xml', sampleTallyXml(), 'application/xml')}>Download the sample</Btn>
-      </div>
-    </Section>
-    {done && <div className="card pad imp-done" data-testid="tally-done"><CheckCircle2 size={18} aria-hidden /> <b>Tally data imported.</b> {done.map(r => `${importDef(r.kind).label}: ${r.created} added${r.updated ? `, ${r.updated} updated` : ''}${r.posted.length ? ` (${r.posted.join(', ')})` : ''}`).join(' · ')}. Check Finance › Trial Balance against Tally’s opening trial balance.</div>}
-    {t && built && pre && <>
-      <Section title={`2. What is in ${fileName}`}>
-        <p className="small" data-testid="tally-summary">{t.company && <><b>{t.company}</b>: </>}{pl(t.ledgers.length, 'ledger')} ({pl(built.summary.customers, 'customer')}, {pl(built.summary.suppliers, 'supplier')}, {pl(built.summary.accounts, 'other ledger')}, {built.summary.balances} with an opening balance), {pl(t.items.length, 'stock item')} with {pl(built.summary.lots, 'opening stock line')}, {pl(t.godowns.length, 'godown')} and {pl(t.units.length, 'unit')}.{t.vouchers ? ` ${pl(t.vouchers, 'voucher')} in the file are not brought in.` : ''}</p>
-        {built.summary.skipped.length > 0 && <p className="small muted">Left out: {built.summary.skipped.join('; ')}.</p>}
-        {t.godowns.length > 0 && <table className="dt compact-table imp-godowns" data-testid="tally-godowns"><thead><tr><th>Tally godown</th><th>Stock goes to</th></tr></thead>
-          <tbody>{t.godowns.map(g => <tr key={g}><td>{g}</td><td><WrapSelect value={map[g] ?? o.wh} onChange={e => setMap(m => ({ ...m, [g]: e.target.value }))} aria-label={`Warehouse for ${g}`}>{data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</WrapSelect></td></tr>)}</tbody></table>}
-        <div className="toolbar slim imp-opts">
-          <label className="tf"><span>Go-live date</span><input type="date" value={o.date} onChange={e => setO({ ...o, date: e.target.value })} data-testid="tally-date" /></label>
-          {server && branches.length > 1 && <label className="tf"><span>Branch for the opening balances</span><select value={branch} onChange={e => setBranch(e.target.value)} data-testid="tally-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
-          {!server && <label className="tf"><span>Records already here</span><select value={o.mode} onChange={e => setO({ ...o, mode: e.target.value as ImportOptions['mode'] })}><option value="upsert">Update them from Tally</option><option value="new-only">Leave them as they are</option></select></label>}
-        </div>
-      </Section>
-      <Section title="3. Check and import">
-        {pre.error && <p className="imp-err" data-testid="tally-error">{pre.error}</p>}
-        {server && plan && <>{plan.warnings.map(w => <p key={w} className="small" data-testid="tally-warning">{w}</p>)}
-          <p className="small muted" data-testid="tally-totals">{tf('Opening stock {stock} · owed by customers {ar} · owed to suppliers {ap}', { stock: fmtAED(Number(plan.totals.stockValue)), ar: fmtAED(Number(plan.totals.receivables)), ap: fmtAED(Number(plan.totals.payables)) })}</p></>}
-        <div className="imp-parts" data-testid="tally-parts">{pre.checks.map(c => {
-          const k = { new: 0, update: 0, skip: 0, error: 0 }; for (const r of c.rows) k[r.status]++
-          const id = c.kind
-          return <div key={id} className="imp-part card">
-            <button className="imp-part-head" onClick={() => setOpen(x => (x === id ? '' : id))} aria-expanded={open === id} data-testid={`tally-part-${id}`}>
-              <b>{PART_LABEL[c.kind]}</b><span><Badge tone="green">{k.new} new</Badge> {k.update > 0 && <Badge tone="blue">{k.update} to update</Badge>} {k.skip > 0 && <Badge>{k.skip} skipped</Badge>} {k.error > 0 && <Badge tone="red">{k.error} with errors</Badge>}</span>
-            </button>
-            {(open === id || k.error > 0) && <RowsTable rows={open === id ? c.rows : c.rows.filter(r => r.status === 'error')} testid={`tally-rows-${id}`} />}
-          </div>
-        })}</div>
-        <div className="imp-actions">
-          <Btn variant="primary" disabled={!ready || !allowed || !!pre.error || busy} title={allowed ? undefined : server ? 'Only an administrator can import' : 'Needs a role that can post in Finance and Inventory and add customers'} onClick={run} data-testid="tally-run">Import from Tally: {ready} rows{errors ? `, leave out ${errors} with errors` : ''}</Btn>
-          <Btn variant="ghost" onClick={() => setT(null)}>Clear</Btn>
-        </div>
-      </Section>
-    </>}
   </>
 }

@@ -1561,11 +1561,16 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Fix the errors in your sheet (Download rows with errors gives you just those), or import the good rows now and the rest later. Click Import.', see: 'Records are added; opening stock and balances are posted on the go-live date against Opening Balance Equity. The import is in the Audit Log.' },
     ] },
     { title: 'Move from Tally', clicks: [
-      { do: 'In Tally, export All Masters as XML (TallyPrime: Alt+E › Masters).' },
-      { do: 'Click From Tally, then Choose the Tally XML file.', see: 'Sundry Debtors become customers with their open bills, Sundry Creditors suppliers, other ledgers go under the same group in the chart of accounts with their opening balance, and stock items come with their opening stock by godown and batch.' },
-      { do: 'Say which warehouse each Tally godown goes to, set the go-live date and click Import from Tally.', see: 'Compare Finance › Trial Balance with Tally’s opening trial balance: they should agree.' },
+      { do: 'In TallyPrime, press Alt+E and choose Masters. Press C and set Type of Master to All Masters, Export closing balance as opening balance to Yes, Closing balance as on to the day before you start here, and File Format to XML. Press Esc, then E.', see: 'Tally saves a file called Master.xml.' },
+      { do: 'Here, click From Tally, then Choose the Tally XML file.', see: 'Step 2, Check, shows what the file holds. Customers and suppliers come with their open bills, ledgers under the same groups with their balances, and items with their units, batches and stock. Nothing is saved yet.' },
+      { do: 'Choose Masters and balances, or Masters only to bring the lists in now and the amounts later. Check the start date, the branch and the warehouse of each Tally godown.', see: 'The opening balances table shows Agrees, or how much Tally itself differs by. Good to know lists anything that comes in differently.' },
+      { do: 'Click Import masters and balances.', see: 'Step 3, Done, says what was added. Click Open Trial Balance and compare it with Tally\'s on the same day.' },
     ] },
-  ], mistakes: ['Importing customers with their balances twice: a customer that already has an opening balance is refused, so change it in Finance › Opening Balances instead.', 'Using a different go-live date for stock and for balances.', 'Old .xls files: save them as .xlsx or CSV first.'], flows: ['go-live'], terms: ['Opening balances', 'Opening stock'] },
+    { title: 'Bring masters now and balances later', clicks: [
+      { do: 'Import the Tally file with Masters only. Nothing is posted, so you can set up and train on your own lists.' },
+      { do: 'On your start date, export from Tally again and import that file with Masters and balances.', see: 'Lists already here are kept as they are and are not added twice. The balances are posted once: a second file with balances from the same Tally company is refused.' },
+    ] },
+  ], mistakes: ['Exporting from Tally without Export closing balance as opening balance: the file then holds the balances of the start of the year.', 'Importing customers with their balances twice: a customer that already has an opening balance is refused, so change it in Finance › Opening Balances instead.', 'Using a different go-live date for stock and for balances.', 'Old .xls files: save them as .xlsx or CSV first.'], flows: ['go-live'], terms: ['Opening balances', 'Opening stock'] },
   'masters:home': { purpose: 'Master data is the set of lists every document picks from: items, customers, suppliers, employees, accounts, warehouses and the rest. Masters puts them all in one menu, so you set them up in one place. Each list only shows when your industry, edition and role use it.', steps: [
     { title: 'Set up a list', clicks: [
       { do: 'Click a card, such as Customers, to open the full list.', see: 'The list opens with its own search, filters and export.' },

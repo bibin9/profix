@@ -11,6 +11,8 @@ import { itemPosting } from '../itemLedger.js'
 import { stockIn, today } from '../stock.js'
 import { ensureListValue } from '../lists.js'
 import { readTally, readTallySales, TALLY_ROOTS, TALLY_UNITS, type TallyFile, type TallySalesFile } from '../tally.js'
+import { nodeFor } from '../catalogue.js'
+import { wrongWayRound } from '../packPrices.js'
 import { me } from '../app.js'
 
 const ImportIn = z.object({
@@ -22,11 +24,28 @@ const ImportIn = z.object({
   defaultWh: z.string().optional(),
   /** Branch for opening invoices, bills and balances. */
   branchId: z.string().optional(),
+  /** Masters only: customers, suppliers, ledgers and items, with no balance or stock. The balances come later, in a second import. */
+  bring: z.enum(['all', 'masters']).default('all'),
 })
 type ImportInT = z.infer<typeof ImportIn>
+/** One import per file, and one more for its masters alone: the masters first and the balances at go-live can be the same file. */
+const fileHash = (b: ImportInT) => createHash('sha256').update(b.xml).update(b.bring === 'masters' ? '|masters' : '').digest('hex')
+
+/** The main group of our chart of accounts each of Tally's own groups belongs with. */
+const GROUP_OF: Record<string, string> = {
+  'bank accounts': 'g-bank', 'cash-in-hand': 'g-cash', 'current assets': 'g-current-assets', 'deposits (asset)': 'g-deposits', 'loans & advances (asset)': 'g-loans-adv', 'fixed assets': 'g-fixed',
+  investments: 'g-investments', 'misc. expenses (asset)': 'g-current-assets', 'capital account': 'g-capital', 'reserves & surplus': 'g-reserves', 'current liabilities': 'g-current-liab',
+  'duties & taxes': 'g-duties', provisions: 'g-provisions', 'loans (liability)': 'g-loans', 'bank od a/c': 'g-loans', 'bank occ a/c': 'g-loans', 'secured loans': 'g-loans', 'unsecured loans': 'g-loans',
+  'suspense a/c': 'g-current-liab', 'branch / divisions': 'g-current-liab', 'sales accounts': 'g-sales', 'direct incomes': 'g-direct-inc', 'indirect incomes': 'g-indirect-inc',
+  'purchase accounts': 'g-purchase', 'direct expenses': 'g-direct-exp', 'indirect expenses': 'g-indirect-exp',
+}
+/** Accounts only documents post to: a Tally ledger of the same name gets an account of its own. */
+const DOC_ONLY = new Set(['ar', 'ap', 'inventory', 'grni', 'transit', 'opening', 'customer_advance', 'supplier_advance', 'inter_branch'])
 
 const ACCOUNT_BASE = { Asset: 1700, Liability: 2500, Equity: 3500, Income: 4600, Expense: 7000 } as const
 const lc = (s: string) => s.trim().toLowerCase()
+/** An amount inside a sentence: 22,943.50. */
+const said = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const S = (n: number | Decimal) => r2(D(n)).toFixed(2)
 /** Sum amounts read from Tally in exact decimals (adding them as binary numbers can be off by a fil on large files). */
 const dsum = (xs: (number | string)[]) => xs.reduce<Decimal>((t, x) => t.plus(D(x)), D(0))
@@ -76,8 +95,16 @@ async function planSales(tx: Tx, p: Principal, t: TallySalesFile) {
  */
 async function plan(tx: Tx, p: Principal, t: TallyFile, b: ImportInT) {
   const errors: string[] = [], warnings: string[] = []
-  const date = b.date ?? today()
-  if (date > today()) errors.push('The go-live date cannot be in the future.')
+  const date = b.date ?? today(), mastersOnly = b.bring === 'masters'
+  // Balances come in once per Tally company: a corrected export is another file, and would post every balance a second time.
+  const before = (await tx.query<{ at: string; tally: string | null }>(
+    `SELECT to_char(created_at AT TIME ZONE 'Asia/Dubai','DD Mon YYYY') AS at, summary->>'tallyCompany' AS tally FROM data_import
+      WHERE company_id=$1 AND source='tally' AND COALESCE(summary->>'bring','all')='all' ORDER BY created_at DESC`, [p.companyId])).rows.find(r => lc(r.tally ?? '') === lc(t.company))
+  const balancesIn = before?.at ?? null
+  if (!mastersOnly && balancesIn) errors.push(`The balances of ${t.company || 'this Tally company'} were already brought in on ${balancesIn}. Choose Masters only to add what is new without posting the balances twice.`)
+  const closed = (await tx.query<{ d: string | null }>(`SELECT to_char(books_closed_through,'YYYY-MM-DD') AS d FROM company WHERE id=$1`, [p.companyId])).rows[0]?.d ?? null
+  if (!mastersOnly && closed && date <= closed) errors.push(`The books are closed up to ${closed}. Choose a later start date.`)
+  if (date > today()) errors.push('The start date cannot be in the future.')
   const whs = (await tx.query<{ id: string; code: string; name: string; branch_id: string; active: boolean }>('SELECT id, code, name, branch_id, active FROM warehouse WHERE company_id=$1 ORDER BY id', [p.companyId])).rows.filter(w => w.active)
   const findWh = (id?: string) => id ? whs.find(w => w.id === id || lc(w.code) === lc(id)) : undefined
   if (b.defaultWh && !findWh(b.defaultWh)) errors.push(`Warehouse ${b.defaultWh} does not exist.`)
@@ -91,64 +118,134 @@ async function plan(tx: Tx, p: Principal, t: TallyFile, b: ImportInT) {
     return { godown: g, wh: guess?.id ?? null, how: mapped ? 'chosen' : guess && guess.id !== findWh(b.defaultWh)?.id ? 'matched' : guess ? 'default' : 'none' }
   })
   const whOf = new Map(godowns.map(g => [g.godown, g.wh]))
-  for (const g of godowns) if (!g.wh && t.items.some(i => i.lots.some(l => l.godown === g.godown))) errors.push(`Godown ${g.godown} has stock: choose the warehouse it goes to.`)
+  for (const g of godowns) if (!g.wh && !mastersOnly && t.items.some(i => i.lots.some(l => l.godown === g.godown))) errors.push(`Godown ${g.godown} has stock: choose the warehouse it goes to.`)
   for (const g of godowns) {
     const w = whs.find(x => x.id === g.wh)
-    if (w && !canBranch(p, w.branch_id)) errors.push(`You cannot post stock to ${w.name}.`)
+    if (!mastersOnly && w && !canBranch(p, w.branch_id)) errors.push(`You cannot post stock to ${w.name}.`)
   }
   // Units.
   const uoms = new Map((await tx.query<{ code: string; decimals: number }>('SELECT code, decimals FROM uom WHERE company_id=$1', [p.companyId])).rows.map(u => [u.code, u.decimals]))
   const units = t.units.map(u => {
-    const mapped = TALLY_UNITS[lc(u)] ?? u.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)
-    return { tally: u, uom: mapped || 'PCS', create: !uoms.has(mapped || 'PCS') }
+    const uom = (TALLY_UNITS[lc(u.name)] ?? u.name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)) || 'PCS'
+    return { tally: u.name, uom, create: !uoms.has(uom), decimals: u.decimals }
   })
   const uomOf = new Map(units.map(u => [u.tally, u.uom]))
+  const now = new Map(uoms)
+  for (const u of units) now.set(u.uom, Math.max(now.get(u.uom) ?? 0, u.decimals))
+  // a unit here that allows fewer decimals than its Tally stock uses (12.5 of a whole-number unit) takes the decimals it needs
+  const widen = mastersOnly ? [] : [...new Set(units.filter(u => !u.create && t.items.some(i => i.unit === u.tally && i.lots.some(l => !Number.isInteger(Math.round(l.qty * 1e4) / 1e4 * 10 ** (uoms.get(u.uom) ?? 0))))).map(u => u.uom))]
+  for (const u of widen) warnings.push(`Unit ${u}: Tally has part quantities, so it will allow ${now.get(u)} decimal(s) here.`)
   // Accounts and parties.
-  const accounts = (await tx.query<{ code: string; name: string; type: string; purpose: string | null }>('SELECT code, name, type, purpose FROM account WHERE company_id=$1', [p.companyId])).rows
+  const accounts = (await tx.query<{ code: string; name: string; type: string; purpose: string | null; active: boolean }>('SELECT code, name, type, purpose, active FROM account WHERE company_id=$1', [p.companyId])).rows
   const accByName = new Map(accounts.map(a => [lc(a.name), a]))
   const byPurpose = (x: string) => accounts.find(a => a.purpose === x)
   const parties = (await tx.query<{ id: string; kind: string; name: string }>('SELECT id, kind, name FROM party WHERE company_id=$1', [p.companyId])).rows
-  const newAccounts: { name: string; type: string; bank: boolean; group: string }[] = []
+  // open documents already entered here by hand or by an earlier import are not posted again
+  const openRefs = new Set((await tx.query<{ k: string }>(
+    `SELECT 'customer|' || customer_id || '|' || lower(customer_ref) AS k FROM sales_invoice WHERE company_id=$1 AND opening
+     UNION SELECT 'supplier|' || supplier_id || '|' || lower(supplier_invoice_no) FROM purchase_bill WHERE company_id=$1 AND opening`, [p.companyId])).rows.map(r => r.k))
+  const ownGroups = new Map((await tx.query<{ id: string; name: string; type: string }>('SELECT id, name, type FROM account_group WHERE company_id=$1', [p.companyId])).rows.map(g => [lc(g.name), g]))
+  const tallyGroup = new Map(t.groups.map(g => [lc(g.name), g]))
+  const newGroups: { name: string; parent: string; type: string }[] = []
+  /** The group a ledger goes under here: one of our main groups (its id), or a group of the company's own (its name, made if new). */
+  const groupFor = (name: string, root: string, depth = 0): string => {
+    const g = tallyGroup.get(lc(name)), type = TALLY_ROOTS[root]!.type, top = GROUP_OF[root] ?? ''
+    if (!g || depth > 25) return top
+    const here = ownGroups.get(lc(name))
+    if (here) return here.type === type ? here.name : top
+    if (accByName.has(lc(name)) || t.ledgers.some(l => lc(l.name) === lc(name))) return top // a group and an account cannot share a name
+    const made = newGroups.find(x => lc(x.name) === lc(name))
+    if (made) return made.name
+    const parent = groupFor(g.parent, root, depth + 1)
+    newGroups.push({ name: g.name, parent, type })
+    return g.name
+  }
+  const newAccounts: { name: string; type: string; bank: boolean; group: string; under: string }[] = []
   const balances: { account: string; name: string; debit: string; credit: string }[] = []
   const customers: { name: string; existing: string | null; ledger: typeof t.ledgers[number]; bills: { ref: string; date: string; amount: string; dueDays: number }[]; advance: string }[] = []
   const suppliers: typeof customers = []
+  let redated = false
   for (const l of t.ledgers) {
     const root = TALLY_ROOTS[l.root]
     if (root?.party) {
       const cust = root.party === 'customer', sign = cust ? -1 : 1 // a customer's debit (owes us) is negative in Tally
       const existing = parties.find(x => x.kind === root.party && lc(x.name) === lc(l.name))?.id ?? null
-      const raw = l.bills.length ? l.bills : l.opening ? [{ ref: '', date: '', amount: l.opening, days: undefined }] : []
+      const raw = mastersOnly ? [] : l.bills.length ? l.bills : l.opening ? [{ ref: '', date: '', amount: l.opening, days: undefined }] : []
+      if (l.onAccount && !mastersOnly) warnings.push(`${l.name}: its bills do not add up to its balance. The other AED ${said(Math.abs(l.onAccount))} comes in as ${sign * l.onAccount > 0 ? 'one open amount, On account' : 'an advance'}.`)
+      const used = new Map<string, number>()
       const bills = raw.filter(x => sign * x.amount > 0).map(x => ({ ref: x.ref || 'Opening balance', date: x.date && x.date <= date ? x.date : date, amount: S(sign * x.amount), dueDays: x.days ?? l.creditDays ?? 0 }))
+        // one reference twice for the same party: the second says which it is
+        .map(x => { const n = (used.get(lc(x.ref)) ?? 0) + 1; used.set(lc(x.ref), n); return n > 1 ? { ...x, ref: `${x.ref} (${n})` } : x })
+        .filter(x => {
+          const dup = existing && openRefs.has(`${root.party}|${existing}|${lc(cust ? x.ref : `${x.ref} (opening)`)}`)
+          if (dup) warnings.push(`${l.name}: ${x.ref} is already an opening ${cust ? 'invoice' : 'bill'} here, so it is left out.`)
+          return !dup
+        })
+      const early = closed ? bills.find(x => x.date <= closed) : undefined
+      if (early) { redated = true; for (const x of bills) if (x.date <= closed!) x.date = date }
       const advance = dsum(raw.filter(x => sign * x.amount < 0).map(x => -sign * x.amount))
       ;(cust ? customers : suppliers).push({ name: l.name, existing, ledger: l, bills, advance: S(advance) })
       continue
     }
     const name = lc(l.name)
     if (root?.skip) { warnings.push(`${l.name}: stock comes from the stock items, not this ledger.`); continue }
-    const known = name === 'profit & loss a/c' ? byPurpose('retained') : name === 'cash' ? byPurpose('cash') : accByName.get(name)
+    const match = name === 'profit & loss a/c' ? byPurpose('retained') : name === 'cash' ? byPurpose('cash') : accByName.get(name)
+    const taken = !!match?.purpose && DOC_ONLY.has(match.purpose), known = taken ? accByName.get(`${name} (tally)`) : match
+    const label = taken ? `${l.name} (Tally)` : l.name
+    if (taken && root) warnings.push(`${l.name}: PROfix keeps an account of this name from your documents, so the Tally ledger comes in as ${label}.`)
+    if (known && !known.active && l.opening && !mastersOnly) errors.push(`${known.code} ${known.name} is inactive. Make it active in the Chart of Accounts first.`)
     if (!root && !known) { warnings.push(`${l.name}: group "${l.parent}" is not a Tally group we know; left out.`); continue }
-    if (!known) newAccounts.push({ name: l.name, type: root!.type, bank: !!root!.bank, group: l.root })
-    if (l.opening) balances.push({ account: known?.code ?? '', name: known?.name ?? l.name, debit: l.opening < 0 ? S(-l.opening) : '0.00', credit: l.opening > 0 ? S(l.opening) : '0.00' })
+    if (!known) newAccounts.push({ name: label, type: root!.type, bank: !!root!.bank, group: l.parent || l.root, under: groupFor(l.parent, l.root) })
+    if (l.opening && !mastersOnly) balances.push({ account: known?.code ?? '', name: known?.name ?? label, debit: l.opening < 0 ? S(-l.opening) : '0.00', credit: l.opening > 0 ? S(l.opening) : '0.00' })
   }
+  if (redated) warnings.push(`The books are closed up to ${closed}, so open bills dated before that come in dated ${date}.`)
   // Items.
-  const items = (await tx.query<{ sku: string; name: string; old_code: string | null }>('SELECT sku, name, old_code FROM item WHERE company_id=$1', [p.companyId])).rows
+  const items = (await tx.query<{ sku: string; name: string; old_code: string | null; uom: string; kind: string; active: boolean; batch_tracked: boolean; has_expiry: boolean }>('SELECT sku, name, old_code, uom, kind, active, batch_tracked, has_expiry FROM item WHERE company_id=$1', [p.companyId])).rows
+  const turned = new Set((await tx.query<{ k: string }>(`SELECT first || '|' || second AS k FROM uom_compound WHERE company_id=$1`, [p.companyId])).rows.map(r => r.k))
   const oldCodes = new Set(items.filter(i => i.old_code).map(i => lc(i.old_code!)))
   const plannedItems = t.items.map(it => {
-    const existing = items.find(x => lc(x.name) === lc(it.name))?.sku ?? null
+    const here = items.find(x => lc(x.name) === lc(it.name)), existing = here?.sku ?? null
     const qty = dsum(it.lots.map(l => l.qty)).toNumber(), val = dsum(it.lots.map(l => l.value)).toNumber()
-    const oldCode = it.alias && !oldCodes.has(lc(it.alias)) ? it.alias : null
-    if (it.alias && !oldCode) warnings.push(`${it.name}: old code ${it.alias} is already used by another item; left blank.`)
+    const oldCode = !existing && it.alias && !oldCodes.has(lc(it.alias)) ? it.alias : null
+    if (it.alias && !oldCode && !existing) warnings.push(`${it.name}: old code ${it.alias} is already used by another item; left blank.`)
     if (oldCode) oldCodes.add(lc(oldCode))
     const uom = uomOf.get(it.unit) ?? 'PCS'
-    const lots = it.lots.map(l => ({ godown: l.godown, wh: whOf.get(l.godown) ?? null, batch: it.batchwise ? (l.batch || 'PRIMARY').toUpperCase() : '', qty: l.qty, value: l.value, expiry: l.expiry, mfg: l.mfg }))
-    if (existing && lots.length) warnings.push(`${it.name} already exists here: its Tally opening stock is added to it.`)
-    for (const l of lots) {
-      const dec = uoms.get(uom) ?? 0
-      if (!Number.isInteger(l.qty * 10 ** dec)) errors.push(`${it.name}: ${l.qty} ${it.unit} has more decimals than unit ${uom} allows.`)
+    // an item already here keeps its own settings, so its stock comes in the way it is kept here
+    const batchTracked = here ? here.batch_tracked : it.batchwise, allDated = it.lots.length > 0 && it.lots.every(l => l.expiry)
+    const hasExpiry = here ? here.has_expiry : it.batchwise && allDated
+    const lots = mastersOnly ? [] : it.lots.map(l => ({ godown: l.godown, wh: whOf.get(l.godown) ?? null, batch: batchTracked ? (l.batch || 'PRIMARY').toUpperCase() : '', qty: l.qty, value: l.value, expiry: l.expiry, mfg: l.mfg }))
+    if (here && lots.length) {
+      if (here.kind !== 'stock') errors.push(`${it.name} is not a stock item here, but Tally has stock of it.`)
+      else if (here.uom !== uom) errors.push(`${it.name} is counted in ${here.uom} here and in ${it.unit} in Tally. Make the units the same first, or choose Masters only.`)
+      else if (here.has_expiry && !allDated) errors.push(`${it.name} needs an expiry date for every batch, and Tally has some without one.`)
+      else warnings.push(`${it.name} already exists here: its Tally opening stock is added to it.`)
+      if (!here.active) errors.push(`${it.name} is inactive here. Make it active first.`)
     }
-    return { name: it.name, existing, oldCode, uom, category: it.category, group: it.group && it.group !== it.category ? it.group : '', hsCode: it.hs,
-      batchTracked: it.batchwise, hasExpiry: it.batchwise && it.lots.some(l => l.expiry), cost: S(it.cost || (qty ? val / qty : 0)), price: S(it.price), lots }
+    // a batch has one expiry date, wherever it is kept
+    const dates = new Map<string, { expiry: string; mfg: string }>()
+    for (const l of lots) if (l.batch) { const d = dates.get(l.batch); if (!d) dates.set(l.batch, { expiry: l.expiry, mfg: l.mfg }); else { l.expiry = d.expiry; l.mfg = d.mfg } }
+    if (lots.some(l => !l.value)) warnings.push(`${it.name}: Tally has stock of it with no value, so it comes in at no cost.`)
+    if (!here && it.batchwise && !hasExpiry && it.lots.some(l => l.expiry)) warnings.push(`${it.name}: some batches have no expiry date in Tally, so expiry is not required on this item.`)
+    if (!mastersOnly) for (const l of it.negative) warnings.push(`${it.name}: Tally shows ${l.qty} ${it.unit} (below zero) in ${l.godown}. Stock cannot start below zero, so this is left out: correct it in Tally, or count it after you start.`)
+    // other units of a new item: never a piece that "holds" cartons, and each unit once
+    const seen = new Set([uom]), packs: { uom: string; factor: number }[] = []
+    if (!here) for (const k of it.packs) {
+      const pu = uomOf.get(k.unit) ?? 'PCS'
+      if (seen.has(pu)) continue
+      seen.add(pu)
+      if (!(k.factor > 0) || wrongWayRound(pu, uom) || turned.has(`${uom}|${pu}`)) { warnings.push(`${it.name}: its other unit ${k.unit} is smaller than ${it.unit}, so it is left out. Add it on the item if you need it.`); continue }
+      packs.push({ uom: pu, factor: k.factor })
+    }
+    return { name: it.name, existing, oldCode, uom, packs, category: it.category, group: it.group && it.group !== it.category ? it.group : '', hsCode: it.hs,
+      batchTracked, hasExpiry, cost: S(it.cost || (qty ? val / qty : 0)), price: S(it.price), lots }
   })
+  // What the books will hold: the value of an item in a warehouse is its quantity at a unit cost of 4 decimals.
+  const held = new Map<string, { qty: Decimal; value: Decimal }>()
+  for (const i of plannedItems) for (const l of i.lots) {
+    const k = `${l.wh}|${lc(i.name)}`, h = held.get(k) ?? { qty: D(0), value: D(0) }
+    held.set(k, { qty: h.qty.plus(l.qty), value: h.value.plus(l.value) })
+  }
+  const stockRounding = dsum([...held.values()].map(h => r2(h.qty.mul(r4(h.value.div(h.qty)))).minus(h.value).toFixed(2)))
   const needBranch = customers.some(c => c.bills.length || D(c.advance).gt(0)) || suppliers.some(s => s.bills.length || D(s.advance).gt(0)) || balances.length > 0
   const branch = b.branchId ?? (whs.length && new Set(whs.map(w => w.branch_id)).size === 1 ? whs[0]!.branch_id : undefined)
   if (needBranch && !branch) errors.push('Choose the branch for the opening balances.')
@@ -161,9 +258,10 @@ async function plan(tx: Tx, p: Principal, t: TallyFile, b: ImportInT) {
   const advancesIn = dsum(customers.map(c => c.advance)), advancesOut = dsum(suppliers.map(c => c.advance))
   const dr = dsum(balances.map(x => x.debit)), cr = dsum(balances.map(x => x.credit))
   const difference = r2(stockValue.plus(receivables).plus(advancesOut).plus(dr).minus(payables).minus(advancesIn).minus(cr)).toFixed(2)
-  if (!D(difference).isZero()) warnings.push(`Opening balances differ by AED ${difference}: it stays in Opening Balance Equity until corrected.`)
+  if (!D(difference).isZero()) warnings.push(`Tally's own debits and credits differ by AED ${said(Math.abs(Number(difference)))}. The difference stays in Opening Balance Equity. If you exported closing balances during the year, it is usually the change in stock since the year began.`)
+  if (!stockRounding.isZero()) warnings.push(`Unit costs are kept to 4 decimals, so the stock value comes in AED ${said(stockRounding.abs().toNumber())} ${stockRounding.gt(0) ? 'higher' : 'lower'} than in Tally.`)
   return {
-    tallyCompany: t.company, date, branchId: branch ?? null, godowns, units, newAccounts, balances, customers, suppliers, items: plannedItems, errors, warnings,
+    tallyCompany: t.company, date, bring: b.bring, balancesIn, branchId: branch ?? null, godowns, units, widen: widen.map(u => ({ uom: u, decimals: now.get(u)! })), newGroups, newAccounts, balances, customers, suppliers, items: plannedItems, errors, warnings,
     batchTrackingNeeded: plannedItems.some(i => i.batchTracked && i.lots.length),
     totals: { stockValue: S(stockValue), receivables: S(receivables), payables: S(payables), customerAdvances: S(advancesIn), supplierAdvances: S(advancesOut), ledgerDebits: S(dr), ledgerCredits: S(cr), difference },
     counts: { newCustomers: customers.filter(c => !c.existing).length, newSuppliers: suppliers.filter(c => !c.existing).length, newAccounts: newAccounts.length,
@@ -178,7 +276,7 @@ async function execute(tx: Tx, p: Principal, pl: Plan, hash: string, ip?: string
   const importId = randomUUID()
   try {
     await tx.query('INSERT INTO data_import (company_id, id, source, file_sha256, summary, created_by) VALUES ($1,$2,$3,$4,$5,$6)',
-      [p.companyId, importId, 'tally', hash, JSON.stringify({ tallyCompany: pl.tallyCompany, counts: pl.counts, totals: pl.totals }), p.userId])
+      [p.companyId, importId, 'tally', hash, JSON.stringify({ tallyCompany: pl.tallyCompany, bring: pl.bring, counts: pl.counts, totals: pl.totals }), p.userId])
   } catch (e) {
     if ((e as { code?: string }).code === '23505') throw conflict('This Tally file has already been imported.')
     throw e
@@ -186,7 +284,16 @@ async function execute(tx: Tx, p: Principal, pl: Plan, hash: string, ip?: string
   const date = pl.date
   if (pl.batchTrackingNeeded) await tx.query('UPDATE company SET batch_tracking=true WHERE id=$1', [p.companyId])
   for (const u of pl.units.filter(x => x.create))
-    await tx.query('INSERT INTO uom (company_id, code, name, decimals) VALUES ($1,$2,$3,0) ON CONFLICT DO NOTHING', [p.companyId, u.uom, u.tally])
+    await tx.query('INSERT INTO uom (company_id, code, name, decimals) VALUES ($1,$2,$3,$4) ON CONFLICT (company_id, code) DO UPDATE SET decimals=GREATEST(uom.decimals, EXCLUDED.decimals)', [p.companyId, u.uom, u.tally, u.decimals])
+  for (const u of pl.widen) await tx.query('UPDATE uom SET decimals=$3 WHERE company_id=$1 AND code=$2', [p.companyId, u.uom, u.decimals])
+  // Ledger groups of the company's own, parents first.
+  const groupId = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM account_group WHERE company_id=$1', [p.companyId])).rows.map(g => [lc(g.name), g.id]))
+  const idOf = (g: string) => groupId.get(lc(g)) ?? (g || null)
+  for (const g of pl.newGroups) {
+    const id = `grp-${randomUUID().slice(0, 8)}`
+    await tx.query('INSERT INTO account_group (company_id, id, name, parent_id, type) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, g.name, idOf(g.parent), g.type])
+    groupId.set(lc(g.name), id)
+  }
   // Accounts: the next free code in each type's range.
   const codes = new Set((await tx.query<{ code: string }>('SELECT code FROM account WHERE company_id=$1', [p.companyId])).rows.map(r => r.code))
   const accCode = new Map<string, string>()
@@ -194,7 +301,7 @@ async function execute(tx: Tx, p: Principal, pl: Plan, hash: string, ip?: string
     let n = ACCOUNT_BASE[a.type as keyof typeof ACCOUNT_BASE]
     while (codes.has(String(n))) n++
     codes.add(String(n)); accCode.set(lc(a.name), String(n))
-    await tx.query('INSERT INTO account (company_id, code, name, type, bank) VALUES ($1,$2,$3,$4,$5)', [p.companyId, String(n), a.name, a.type, a.bank])
+    await tx.query('INSERT INTO account (company_id, code, name, type, bank, group_id) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, String(n), a.name, a.type, a.bank, idOf(a.under)])
   }
   // Customers and suppliers.
   const partyId = new Map<string, string>()
@@ -214,7 +321,7 @@ async function execute(tx: Tx, p: Principal, pl: Plan, hash: string, ip?: string
     }
   }
   // Items: generated item code; the Tally alias or part number is kept as the old code.
-  const skuOf = new Map<string, string>()
+  const skuOf = new Map<string, string>(), filed = new Map<string, string | null>()
   for (const it of pl.items) {
     if (it.existing) { skuOf.set(it.name, it.existing); continue }
     if (it.category) await ensureListValue(tx, p.companyId, 'item_category', it.category, it.category)
@@ -227,6 +334,11 @@ async function execute(tx: Tx, p: Principal, pl: Plan, hash: string, ip?: string
     await tx.query(`INSERT INTO item (company_id, sku, name, uom, category, item_group, std_cost, sale_price, hs_code, old_code, batch_tracked, has_expiry, tax_code)
                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'SR')`,
       [p.companyId, sku, it.name, it.uom, it.category, it.group, it.cost, it.price, it.hsCode || null, it.oldCode, it.batchTracked, it.hasExpiry])
+    // filed in the category tree, as an item saved on its form is
+    const shelf = `${it.category}|${it.group}`
+    if (!filed.has(shelf)) filed.set(shelf, await nodeFor(tx, p.companyId, it.category, it.group))
+    if (filed.get(shelf)) await tx.query('UPDATE item SET cat_id=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, sku, filed.get(shelf)])
+    for (const k of it.packs) await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor) VALUES ($1,$2,$3,$4)', [p.companyId, sku, k.uom, k.factor.toFixed(6)])
     skuOf.set(it.name, sku)
   }
   // Opening stock: one opening document per warehouse.
@@ -321,8 +433,8 @@ export async function importRoutes(app: FastifyInstance) {
     const t = read(b.xml)
     return withCompany(db, p.companyId, async tx => {
       const pl = await plan(tx, p, t, b)
-      const done = (await tx.query('SELECT created_at FROM data_import WHERE company_id=$1 AND file_sha256=$2', [p.companyId, createHash('sha256').update(b.xml).digest('hex')])).rows[0]
-      if (done) pl.errors.push('This Tally file has already been imported.')
+      const done = (await tx.query('SELECT created_at FROM data_import WHERE company_id=$1 AND file_sha256=$2', [p.companyId, fileHash(b)])).rows[0]
+      if (done) pl.errors = ['This Tally file has already been imported.', ...pl.errors.filter(e => !e.includes('were already brought in on'))]
       return { ...pl, customers: pl.customers.map(({ ledger: _l, ...c }) => c), suppliers: pl.suppliers.map(({ ledger: _l, ...c }) => c) }
     })
   })
@@ -332,9 +444,10 @@ export async function importRoutes(app: FastifyInstance) {
     const b = ImportIn.parse(req.body)
     const t = read(b.xml)
     return withCompany(db, p.companyId, async tx => {
+      if ((await tx.query('SELECT 1 FROM data_import WHERE company_id=$1 AND file_sha256=$2', [p.companyId, fileHash(b)])).rowCount) throw conflict('This Tally file has already been imported.')
       const pl = await plan(tx, p, t, b)
       if (pl.errors.length) throw badRequest(`Fix these before importing: ${pl.errors.join(' ')}`)
-      const r = await execute(tx, p, pl, createHash('sha256').update(b.xml).digest('hex'), req.ip)
+      const r = await execute(tx, p, pl, fileHash(b), req.ip)
       return { ...r, counts: pl.counts, totals: pl.totals, warnings: pl.warnings }
     })
   })
