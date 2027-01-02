@@ -57,7 +57,7 @@ import { ModulePage } from './pages/Modules'
 import { OwnListsPage } from './pages/ServerMasters'
 import { MastersHome } from './pages/Masters'
 import { TransactionsHub, ControlsPage } from './pages/Trade'
-import { DataImportPage } from './pages/DataImport'
+import { DataImportPage, showTallyLive } from './pages/DataImport'
 import { MASTERS, masterById } from './lib/masters'
 import { routeAlias } from './lib/routeAlias'
 import { isWrongAddress, isWrongPage } from './lib/notFound'
@@ -173,7 +173,7 @@ function Main({ held }: { held?: boolean } = {}) {
   // an address for a screen that lives in another module (#/sales/customers, #/procurement/bills, #/finance/bank-cash)
   // opens that screen at its own address instead of "Page not found" (retest review 11 Dec)
   const alias = routeAlias(route.module, route.page)
-  useEffect(() => { if (alias) redirect(alias) }, [alias, redirect])
+  useEffect(() => { if (alias) { if (route.page === 'tally-connector') showTallyLive(); redirect(alias) } }, [alias, redirect, route.page])
   // a statement that is a tab of Financial Statements (13 Dec, one home per report): its old address opens that page at
   // its tab, when the company and role have both; otherwise the old screen shows as before (e.g. "Not in this edition")
   const inside = insideOf(route.module, route.page)

@@ -86,13 +86,13 @@ export const TALLY_ROOTS: Record<string, { type: 'Asset' | 'Liability' | 'Equity
 
 export interface TallyBill { ref: string; date: string; amount: number; days?: number }
 export interface TallyLedger {
-  name: string; parent: string; root: string; opening: number; /** the part of the balance no bill explains (Tally: On Account), already among the bills */ onAccount: number; bills: TallyBill[]
+  /** Tally's own id, which stays when the ledger is renamed */ guid: string; name: string; parent: string; root: string; opening: number; /** the part of the balance no bill explains (Tally: On Account), already among the bills */ onAccount: number; bills: TallyBill[]
   phone: string; email: string; contact: string; address: string[]; state: string; trn: string; creditDays?: number; creditLimit?: number
 }
 export interface TallyLot { godown: string; batch: string; qty: number; value: number; expiry: string; mfg: string }
 /** A unit besides the stock unit: one of it holds `factor` stock units. */
 export interface TallyPack { unit: string; factor: number }
-export interface TallyItem { packs: TallyPack[]; /** lots Tally shows below zero: [godown, quantity, value] */ negative: TallyLot[]; name: string; alias: string; group: string; category: string; unit: string; cost: number; price: number; hs: string; batchwise: boolean; lots: TallyLot[] }
+export interface TallyItem { guid: string; packs: TallyPack[]; /** lots Tally shows below zero: [godown, quantity, value] */ negative: TallyLot[]; name: string; alias: string; group: string; category: string; unit: string; cost: number; price: number; hs: string; batchwise: boolean; lots: TallyLot[] }
 /** The ledger groups a company made itself: each goes under its parent, which is another of them or one of Tally's own. */
 export interface TallyGroup { name: string; parent: string; root: string }
 export interface TallyUnit { name: string; decimals: number }
@@ -134,7 +134,7 @@ export function readTally(xml: string): TallyFile {
     const onAccount = bills.length && openingText ? Math.round((opening - bills.reduce((t, b) => t + b.amount, 0)) * 100) / 100 : 0
     if (onAccount) bills.push({ ref: 'On account', date: '', amount: onAccount })
     return {
-      name, parent, root: rootGroup(parent), opening, onAccount, bills,
+      guid: txt(l, 'GUID'), name, parent, root: rootGroup(parent), opening, onAccount, bills,
       phone: txt(l, 'LEDGERMOBILE', 'LEDGERPHONE'), email: txt(l, 'EMAIL'), contact: txt(l, 'LEDGERCONTACT'),
       address: address.length ? address : mailAddr, state: txt(mail, 'STATE') || txt(l, 'LEDSTATENAME', 'STATENAME'),
       trn, creditDays: days(txt(l, 'BILLCREDITPERIOD')), creditLimit: Math.abs(money(txt(l, 'CREDITLIMIT'))) || undefined,
@@ -180,7 +180,7 @@ export function readTally(xml: string): TallyFile {
     const alt = txt(s, 'ADDITIONALUNITS'), n1 = Math.abs(num(txt(s, 'CONVERSION'))), n2 = Math.abs(num(txt(s, 'DENOMINATOR'))) || 1
     if (alt && n1 && stockUnit(alt) !== unit && !packs.some(x => x.unit === alt)) packs.push({ unit: stockUnit(alt), factor: Math.round(Math.max(n1, n2) / Math.min(n1, n2) * 1e6) / 1e6 })
     const real = group && group !== 'Primary' ? group : ''
-    return { name, alias: aliases[0] ?? txt(s, 'PARTNO'), group: real, category: txt(s, 'CATEGORY') || (real ? topOf(real) : ''), unit, packs, negative,
+    return { guid: txt(s, 'GUID'), name, alias: aliases[0] ?? txt(s, 'PARTNO'), group: real, category: txt(s, 'CATEGORY') || (real ? topOf(real) : ''), unit, packs, negative,
       cost: rate('STANDARDCOSTLIST.LIST'), price: rate('STANDARDPRICELIST.LIST'), hs: txt(s, 'HSNCODE') || txt(kid(s, 'GSTDETAILS.LIST'), 'HSNCODE'),
       batchwise: /^yes$/i.test(txt(s, 'ISBATCHWISEON')), lots }
   }).filter(i => i.name)

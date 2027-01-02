@@ -1,0 +1,21 @@
+name: Tally connector on Windows
+
+# Runs the downloaded connector file on a real Windows, only when the connector changes.
+on:
+  pull_request:
+    paths: ['server/assets/tally-connector.ps1', 'server/src/tallyLink.ts', 'scripts/tally-connector-windows.mjs', '.github/workflows/tally-connector-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx -y tsx@4.23.15 scripts/tally-connector-windows.mjs

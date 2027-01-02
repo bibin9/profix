@@ -508,6 +508,8 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'pdf': 'Tick this when Meta approved the template with a document in its heading. The PDF of the document is then sent with the message.',
   'opening-balances': 'What the books start with: stock, what customers owe you, what you owe suppliers, and each ledger. Total debit should equal total credit.',
   'send-a-test-message-to': 'A mobile number of your own. PROfixs sends one message there from the company number, so you see that it arrives.',
+  'sales-from': 'Sales invoices of Tally from this day on come in as history. An earlier day takes longer the first time.',
+  'tally-company': 'The companies open in Tally on that PC now. If yours is missing, open it in Tally and it appears here.',
   'start-date-in-profixs': 'Your first day in PROfixs. Opening balances and stock are dated this day, so export from Tally as at the day before.',
   'start-date': 'The day the 90-day mission visa starts. The last day is worked out from it.',
   'use-now': 'How much of this advance goes against the invoice or bill you are making. Type 0 to keep an advance for later.',

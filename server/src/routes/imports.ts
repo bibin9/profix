@@ -15,7 +15,7 @@ import { nodeFor } from '../catalogue.js'
 import { wrongWayRound } from '../packPrices.js'
 import { me } from '../app.js'
 
-const ImportIn = z.object({
+export const ImportIn = z.object({
   xml: z.string().min(20).max(30_000_000),
   /** The go-live date: opening balances and stock are dated this day. */
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -50,9 +50,9 @@ const S = (n: number | Decimal) => r2(D(n)).toFixed(2)
 /** Sum amounts read from Tally in exact decimals (adding them as binary numbers can be off by a fil on large files). */
 const dsum = (xs: (number | string)[]) => xs.reduce<Decimal>((t, x) => t.plus(D(x)), D(0))
 
-interface SalesRow { date: string; voucherNo: string; partyId: string; partyName: string; sku: string; itemName: string; qty: string; unit: string; rate: string; discount: string; amount: string }
+export interface SalesRow { date: string; voucherNo: string; partyId: string; partyName: string; sku: string; itemName: string; qty: string; unit: string; rate: string; discount: string; amount: string }
 /** Match a Day Book's sales to PROfixs customers and items by name; what does not match is listed, never guessed. */
-async function planSales(tx: Tx, p: Principal, t: TallySalesFile) {
+export async function planSales(tx: Tx, p: Principal, t: TallySalesFile) {
   const parties = new Map((await tx.query<{ id: string; name: string }>(`SELECT id, name FROM party WHERE company_id=$1 AND kind='customer'`, [p.companyId])).rows.map(r => [lc(r.name), r.id]))
   const items = (await tx.query<{ sku: string; name: string; old: string | null }>('SELECT sku, name, old_code AS old FROM item WHERE company_id=$1', [p.companyId])).rows
   const byName = new Map(items.map(i => [lc(i.name), i.sku])), byOld = new Map(items.filter(i => i.old).map(i => [lc(i.old!), i.sku]))
@@ -88,12 +88,27 @@ async function planSales(tx: Tx, p: Principal, t: TallySalesFile) {
   }
 }
 
+/** Write sales lines to the read-only history, in batches of 500 rows, one statement each. */
+export async function keepSales(tx: Tx, companyId: string, importId: string, rows: SalesRow[], source: 'tally' | 'tally-live') {
+  const COLS = 11
+  for (let i = 0; i < rows.length; i += 500) {
+    const part = rows.slice(i, i + 500)
+    const vals: unknown[] = [companyId, importId, source]
+    const tuples = part.map((r, k) => {
+      vals.push(r.date, r.voucherNo, r.partyId, r.sku, r.qty, r.unit, r.rate, r.discount, r.amount, r.partyName, r.itemName)
+      const at = 4 + k * COLS
+      return '($1,$2,$3,' + Array.from({ length: COLS }, (_, j) => '$' + String(at + j)).join(',') + ')'
+    })
+    await tx.query(`INSERT INTO sales_history (company_id, import_id, source, doc_date, voucher_no, party_id, sku, qty, unit, rate, discount_pct, amount, party_name, item_name) VALUES ${tuples.join(',')}`, vals)
+  }
+}
+
 /**
  * Work out everything an import would do, without changing anything: which masters are new and which already
  * exist (matched by name), where each godown's stock goes, unit mapping, and the opening totals. Problems that
  * would stop the import are in `errors`; things left out are in `warnings`.
  */
-async function plan(tx: Tx, p: Principal, t: TallyFile, b: ImportInT) {
+export async function plan(tx: Tx, p: Principal, t: TallyFile, b: ImportInT) {
   const errors: string[] = [], warnings: string[] = []
   const date = b.date ?? today(), mastersOnly = b.bring === 'masters'
   // Balances come in once per Tally company: a corrected export is another file, and would post every balance a second time.
@@ -272,7 +287,7 @@ async function plan(tx: Tx, p: Principal, t: TallyFile, b: ImportInT) {
 type Plan = Awaited<ReturnType<typeof plan>>
 
 /** Post the plan in one transaction: if any step fails, nothing is kept. */
-async function execute(tx: Tx, p: Principal, pl: Plan, hash: string, ip?: string) {
+export async function execute(tx: Tx, p: Principal, pl: Plan, hash: string, ip?: string) {
   const importId = randomUUID()
   try {
     await tx.query('INSERT INTO data_import (company_id, id, source, file_sha256, summary, created_by) VALUES ($1,$2,$3,$4,$5,$6)',
@@ -487,18 +502,7 @@ export async function importRoutes(app: FastifyInstance) {
         if ((e as { code?: string }).code === '23505') throw conflict('This Tally file has already been imported.')
         throw e
       }
-      // in batches of 500 rows, one statement each
-      const COLS = 11
-      for (let i = 0; i < pl.rows.length; i += 500) {
-        const part = pl.rows.slice(i, i + 500)
-        const vals: unknown[] = [p.companyId, importId]
-        const tuples = part.map((r, k) => {
-          vals.push(r.date, r.voucherNo, r.partyId, r.sku, r.qty, r.unit, r.rate, r.discount, r.amount, r.partyName, r.itemName)
-          const at = 3 + k * COLS
-          return '($1,$2,' + Array.from({ length: COLS }, (_, j) => '$' + String(at + j)).join(',') + ')'
-        })
-        await tx.query(`INSERT INTO sales_history (company_id, import_id, doc_date, voucher_no, party_id, sku, qty, unit, rate, discount_pct, amount, party_name, item_name) VALUES ${tuples.join(',')}`, vals)
-      }
+      await keepSales(tx, p.companyId, importId, pl.rows, 'tally')
       await audit(tx, p, 'import', 'tally_sales', importId, null, { tallyCompany: pl.tallyCompany, counts: pl.counts, from: pl.from, to: pl.to }, req.ip)
       return { importId, counts: pl.counts, from: pl.from, to: pl.to, warnings: pl.warnings }
     })

@@ -1578,6 +1578,16 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Import the Tally file with Masters only. Nothing is posted, so you can set up and train on your own lists.' },
       { do: 'On your start date, export from Tally again and import that file with Masters and balances.', see: 'Lists already here are kept as they are and are not added twice. The balances are posted once: a second file with balances from the same Tally company is refused.' },
     ] },
+    { title: 'Connect Tally so new records come in by themselves', clicks: [
+      { do: 'On the PC where Tally runs, open TallyPrime and your company. Press Alt+Z, choose Configure, then Client/Server configuration. Set TallyPrime acts as to Both and Port to 9000, save, and restart Tally.' },
+      { do: 'Open PROfixs on that same PC, come to this screen, click Live from Tally, then Download the connector. Double-click the downloaded file.', see: 'A black window says Done. The page goes on by itself to Choose company. If Windows shows a warning first, click More info, then Run anyway.' },
+      { do: 'Choose the Tally company. Keep Bring in sales invoices as history ticked if you want last rates, and set the day to start from. Click Read this company.', see: 'Step 3, Check, shows how many customers, suppliers, ledgers and items would be added. Nothing is added yet.' },
+      { do: 'Click Start.', see: 'Step 4, Live. New records come in by themselves while Tally is open, and What came in lists them. Records already here are never changed, and nothing is posted.' },
+    ] },
+    { title: 'Pause or disconnect Tally', clicks: [
+      { do: 'Click Live from Tally, then Pause. Click Resume to go on.', see: 'Nothing comes in while it is paused.' },
+      { do: 'To end the connection, click Disconnect and confirm.', see: 'The connector removes itself from that PC. Everything already brought in stays.' },
+    ] },
   ], mistakes: ['Exporting from Tally without Export closing balance as opening balance: the file then holds the balances of the start of the year.', 'Importing customers with their balances twice: a customer that already has an opening balance is refused, so change it in Finance › Opening Balances instead.', 'Using a different go-live date for stock and for balances.', 'Old .xls files: save them as .xlsx or CSV first.', 'Giving a service or a non-stock item a reorder level, batches or opening stock: only stock items have them.'], flows: ['go-live'], terms: ['Opening balances', 'Opening stock'] },
   'masters:home': { purpose: 'Master data is the set of lists every document picks from: items, customers, suppliers, employees, accounts, warehouses and the rest. Masters puts them all in one menu, so you set them up in one place. Each list only shows when your industry, edition and role use it.', steps: [
     { title: 'Set up a list', clicks: [

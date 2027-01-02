@@ -405,6 +405,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'list-price-each': 'The normal selling price of each variant, before VAT.',
   'loan-term': 'How many days the trust receipt loan runs before it must be repaid.',
   'location': 'Where in the warehouse the stock is kept.',
+  'look-for-new-records': 'How often the connector checks Tally for something new. Tally is read in full only when something in it changed.',
   'lot-quantity': 'How many units are in the lot being checked. The sample to check is worked out from it.',
   'lots-serials': 'The batch or serial numbers of the goods on this line.',
   'lowest-margin': 'Send for approval when the margin on the document falls below this percentage.',
