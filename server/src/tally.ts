@@ -39,9 +39,9 @@ export function parseXml(xml: string): XNode {
 }
 const kid = (n: XNode | undefined, tag: string) => n?.kids.find(k => k.tag === tag)
 const kids = (n: XNode | undefined, tag: string) => n?.kids.filter(k => k.tag === tag) ?? []
-const txt = (n: XNode | undefined, ...tags: string[]) => { for (const t of tags) { const v = kid(n, t)?.text; if (v && !/^\W*Not Applicable$/.test(v)) return v } return '' }
-function findAll(n: XNode, tag: string, out: XNode[] = []) { for (const k of n.kids) { if (k.tag === tag) out.push(k); else findAll(k, tag, out) } return out }
-function names(n: XNode) {
+export const txt = (n: XNode | undefined, ...tags: string[]) => { for (const t of tags) { const v = kid(n, t)?.text; if (v && !/^\W*Not Applicable$/.test(v)) return v } return '' }
+export function findAll(n: XNode, tag: string, out: XNode[] = []) { for (const k of n.kids) { if (k.tag === tag) out.push(k); else findAll(k, tag, out) } return out }
+export function names(n: XNode) {
   const list = kids(kid(kid(n, 'LANGUAGENAME.LIST'), 'NAME.LIST'), 'NAME').map(x => x.text).filter(Boolean)
   const name = n.attrs.NAME || list[0] || txt(n, 'NAME')
   return { name, aliases: list.filter(x => x !== name) }
@@ -86,13 +86,13 @@ export const TALLY_ROOTS: Record<string, { type: 'Asset' | 'Liability' | 'Equity
 
 export interface TallyBill { ref: string; date: string; amount: number; days?: number }
 export interface TallyLedger {
-  name: string; parent: string; root: string; opening: number; /** the part of the balance no bill explains (Tally: On Account), already among the bills */ onAccount: number; bills: TallyBill[]
+  /** Tally's own id, which stays when the ledger is renamed */ guid: string; name: string; parent: string; root: string; opening: number; /** the part of the balance no bill explains (Tally: On Account), already among the bills */ onAccount: number; bills: TallyBill[]
   phone: string; email: string; contact: string; address: string[]; state: string; trn: string; creditDays?: number; creditLimit?: number
 }
 export interface TallyLot { godown: string; batch: string; qty: number; value: number; expiry: string; mfg: string }
 /** A unit besides the stock unit: one of it holds `factor` stock units. */
 export interface TallyPack { unit: string; factor: number }
-export interface TallyItem { packs: TallyPack[]; /** lots Tally shows below zero: [godown, quantity, value] */ negative: TallyLot[]; name: string; alias: string; group: string; category: string; unit: string; cost: number; price: number; hs: string; batchwise: boolean; lots: TallyLot[] }
+export interface TallyItem { guid: string; packs: TallyPack[]; /** lots Tally shows below zero: [godown, quantity, value] */ negative: TallyLot[]; name: string; alias: string; group: string; category: string; unit: string; cost: number; price: number; hs: string; batchwise: boolean; lots: TallyLot[] }
 /** The ledger groups a company made itself: each goes under its parent, which is another of them or one of Tally's own. */
 export interface TallyGroup { name: string; parent: string; root: string }
 export interface TallyUnit { name: string; decimals: number }
@@ -109,7 +109,10 @@ function anyTrn(n: XNode): string {
 
 export function readTally(xml: string): TallyFile {
   if (!/<ENVELOPE|<TALLYMESSAGE|<LEDGER|<STOCKITEM/i.test(xml)) throw new Error('This does not look like a Tally XML export. In Tally choose Export › Masters, format XML.')
-  const root = parseXml(xml)
+  return readTallyTree(parseXml(xml))
+}
+/** The same for an answer already taken apart (the live link puts the balances of a date into it first: tallyOpening.ts). */
+export function readTallyTree(root: XNode): TallyFile {
   const parentOf = new Map(findAll(root, 'GROUP').map(g => [names(g).name.toLowerCase(), txt(g, 'PARENT')]))
   /** A user group chains up to a reserved group: Retail Debtors › Sundry Debtors. */
   const rootGroup = (p: string) => {
@@ -134,7 +137,7 @@ export function readTally(xml: string): TallyFile {
     const onAccount = bills.length && openingText ? Math.round((opening - bills.reduce((t, b) => t + b.amount, 0)) * 100) / 100 : 0
     if (onAccount) bills.push({ ref: 'On account', date: '', amount: onAccount })
     return {
-      name, parent, root: rootGroup(parent), opening, onAccount, bills,
+      guid: txt(l, 'GUID'), name, parent, root: rootGroup(parent), opening, onAccount, bills,
       phone: txt(l, 'LEDGERMOBILE', 'LEDGERPHONE'), email: txt(l, 'EMAIL'), contact: txt(l, 'LEDGERCONTACT'),
       address: address.length ? address : mailAddr, state: txt(mail, 'STATE') || txt(l, 'LEDSTATENAME', 'STATENAME'),
       trn, creditDays: days(txt(l, 'BILLCREDITPERIOD')), creditLimit: Math.abs(money(txt(l, 'CREDITLIMIT'))) || undefined,
@@ -180,7 +183,7 @@ export function readTally(xml: string): TallyFile {
     const alt = txt(s, 'ADDITIONALUNITS'), n1 = Math.abs(num(txt(s, 'CONVERSION'))), n2 = Math.abs(num(txt(s, 'DENOMINATOR'))) || 1
     if (alt && n1 && stockUnit(alt) !== unit && !packs.some(x => x.unit === alt)) packs.push({ unit: stockUnit(alt), factor: Math.round(Math.max(n1, n2) / Math.min(n1, n2) * 1e6) / 1e6 })
     const real = group && group !== 'Primary' ? group : ''
-    return { name, alias: aliases[0] ?? txt(s, 'PARTNO'), group: real, category: txt(s, 'CATEGORY') || (real ? topOf(real) : ''), unit, packs, negative,
+    return { guid: txt(s, 'GUID'), name, alias: aliases[0] ?? txt(s, 'PARTNO'), group: real, category: txt(s, 'CATEGORY') || (real ? topOf(real) : ''), unit, packs, negative,
       cost: rate('STANDARDCOSTLIST.LIST'), price: rate('STANDARDPRICELIST.LIST'), hs: txt(s, 'HSNCODE') || txt(kid(s, 'GSTDETAILS.LIST'), 'HSNCODE'),
       batchwise: /^yes$/i.test(txt(s, 'ISBATCHWISEON')), lots }
   }).filter(i => i.name)

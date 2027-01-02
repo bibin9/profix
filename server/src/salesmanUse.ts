@@ -20,6 +20,7 @@ export const SALESMAN_REFS: SalesmanRef[] = [
   { label: 'Customer', table: 'party', col: 'salesman_id', no: 'x.name', id: 'x.id' },
   { label: 'Unposted draft', table: 'posting_draft', col: 'payload', no: 'x.draft_no', id: 'x.id', on: `x.status <> 'submitted' AND x.payload->>'salesmanId' = $ID` },
   { label: 'Customer change waiting for approval', table: 'master_change', col: 'payload', no: 'x.name', id: 'x.id', on: `x.status = 'draft' AND x.payload->>'salesmanId' = $ID` },
+  { label: 'Tally connection', table: 'tally_link', col: 'created_by', no: `COALESCE(NULLIF(x.tally_company, ''), 'Tally')` },
   { label: 'Commission earned', table: 'commission_earning', col: 'user_id', no: 'x.doc_no' },
   { label: 'Commission earned', table: 'commission_earning', col: 'seller_id', no: 'x.doc_no' },
   { label: 'Commission approval sheet', table: 'commission_sheet', col: 'user_id', no: 'x.doc_no' },

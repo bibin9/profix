@@ -16,7 +16,9 @@ export const ROUTE_ALIASES: Readonly<Record<string, { module: ModuleId; page: st
   'settings/workflow-studio': { module: 'settings', page: 'process' },
 }
 /** With the server only: the older Workflows screen is replaced by Workflow Studio. The offline demo keeps it. */
-const SERVER_ALIASES: typeof ROUTE_ALIASES = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1' ? { 'settings/workflows': { module: 'settings', page: 'process' } } : {}
+const SERVER_ALIASES: typeof ROUTE_ALIASES = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1' ? { 'settings/workflows': { module: 'settings', page: 'process' },
+  // 2 Jan 2027 ("link for download the connector from the site"): the address the website opens; App.tsx shows Live from Tally there
+  'settings/tally-connector': { module: 'settings', page: 'import' } } : {}
 
 /** The screen an alias address stands for, or undefined when the address is a screen's own. A one-word alias (#/items) is
  *  never the name of a module, so a module's own address (#/sales) is left alone. */

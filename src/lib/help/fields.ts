@@ -47,6 +47,7 @@ export function filterHelp(label: string): string {
  *  instead of the label, or a value. Listed in the inventory as exceptions, with the reason. */
 export const NOT_A_FIELD: Record<string, string> = {
   'choose': 'The blank choice at the top of a list.', 'also-working-on-it': 'A row of tick boxes for colleagues.', 'what-came-of-it': 'A row of choices that say what they are.', 'preview': 'A heading over the preview of a dashboard card.',
+  'from-tally': 'A column heading: the kinds of records in Tally.', 'to-be-added': 'A column heading: how many records would be added.', 'already-here': 'A column heading: how many records are here already.',
   'name-typed': 'A column heading: the owner name that was typed on older CRM records.',
   'leads': 'A column heading: how many leads.', 'deals': 'A column heading: how many deals.', 'deals-now': 'A column heading: how many deals are in the stage.',
   'activities': 'A column heading: how many activities.', 'enquiries': 'A column heading: how many enquiries.',

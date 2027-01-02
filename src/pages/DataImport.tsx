@@ -11,12 +11,16 @@ import { useTaxCodes } from '../lib/taxCodes'
 import type { Employee } from '../lib/types'
 import { t as tx, tf, tAttr } from '../lib/i18n'
 import { TallyImport } from '../components/TallyImport'
+import { TallyLive } from '../components/TallyLive'
+import { SERVER } from '../lib/server'
 import { RowsTable } from '../components/ImportRows'
 import { downloadBytes, writeSheet } from '../lib/xlsx'
 import { csvEscape, cx, downloadText, fmtDate } from '../lib/util'
 
 /** Opened from another screen (Items, Customers, Employees…) on one kind of import. */
-let pendingKind: ImportKind | 'tally' | undefined
+let pendingKind: ImportKind | 'tally' | 'live' | undefined
+/** The download address of the Tally connector (#/settings/tally-connector) opens on Live from Tally. */
+export const showTallyLive = () => { pendingKind = 'live' }
 export function openImport(navigate: (r: Route) => void, kind: ImportKind | 'tally') { pendingKind = kind; navigate({ module: 'settings', page: 'import' }) }
 
 const COUNT: Partial<Record<ImportKind, (d: import('../lib/types').Data) => number>> = {
@@ -26,18 +30,19 @@ const COUNT: Partial<Record<ImportKind, (d: import('../lib/types').Data) => numb
 }
 /** Settings › Data Import: move from another system or from spreadsheets. */
 export function DataImportPage() {
-  const [source, setSource] = useState<'file' | 'tally'>(() => (pendingKind === 'tally' ? 'tally' : 'file'))
-  const [kind, setKind] = useState<ImportKind>(() => { const k = pendingKind && pendingKind !== 'tally' ? pendingKind : 'items'; pendingKind = undefined; return k })
+  const [source, setSource] = useState<'file' | 'tally' | 'live'>(() => (pendingKind === 'tally' || pendingKind === 'live' ? pendingKind : 'file'))
+  const [kind, setKind] = useState<ImportKind>(() => { const k = pendingKind && pendingKind !== 'tally' && pendingKind !== 'live' ? pendingKind : 'items'; pendingKind = undefined; return k })
   return (
     <div data-testid="import-page">
       <PageHeader title="Data Import" subtitle={<span className="muted">Moving from Tally, another system or spreadsheets? Bring in your items, opening stock, customers, suppliers, employees, ledgers and opening balances in bulk. Every row is checked first: you see what will be added, what will be updated and what needs fixing, and nothing is saved until you click Import.</span>} />
       <div className="toolbar slim">
-        <div className="seg" role="tablist" aria-label={tAttr('Import from')}>
+        <div className="seg imp-src" role="tablist" aria-label={tAttr('Import from')}>
           <button role="tab" aria-selected={source === 'file'} className={source === 'file' ? 'on' : ''} onClick={() => setSource('file')} data-testid="imp-src-file">{tx('From Excel or CSV')}</button>
           <button role="tab" aria-selected={source === 'tally'} className={source === 'tally' ? 'on' : ''} onClick={() => setSource('tally')} data-testid="imp-src-tally">{tx('From Tally')}</button>
+          {SERVER && <button role="tab" aria-selected={source === 'live'} className={source === 'live' ? 'on' : ''} onClick={() => setSource('live')} data-testid="imp-src-live">{tx('Live from Tally')}</button>}
         </div>
       </div>
-      {source === 'file' ? <FileImport kind={kind} setKind={setKind} /> : <TallyImport />}
+      {source === 'file' ? <FileImport kind={kind} setKind={setKind} /> : source === 'tally' ? <TallyImport /> : <TallyLive />}
     </div>
   )
 }

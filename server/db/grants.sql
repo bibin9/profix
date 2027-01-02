@@ -112,3 +112,6 @@ GRANT DELETE ON crm_lead, crm_activity, crm_campaign, project, project_task, ser
 -- 31 Dec: what was made and what went to a subcontractor is added to, never changed; a receipt only learns its bill
 REVOKE UPDATE, DELETE ON production_run, subcontract_sent FROM profix_app;
 REVOKE DELETE ON subcontract_receipt FROM profix_app;
+-- 2 Jan 2027: the live link from Tally; the connector on the Tally PC signs in with a code once, then with its key
+GRANT EXECUTE ON FUNCTION tally_link_pair(text, text, text), tally_link_company(text) TO profix_app;
+REVOKE UPDATE, DELETE ON tally_link_log FROM profix_app;
