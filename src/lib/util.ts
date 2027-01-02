@@ -1,3 +1,4 @@
+import { smallS } from './brand'
 import { getLang, t } from './i18n'
 export const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 export function today(): string {
@@ -113,7 +114,7 @@ export function csvEscape(v: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 export function downloadText(filename: string, text: string, type = 'text/csv;charset=utf-8') {
-  const blob = new Blob([text], { type })
+  const blob = new Blob([type.startsWith('text/html') ? smallS(text) : text], { type })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url; a.download = filename

@@ -6,4 +6,5 @@ import '@fontsource/open-sans/latin-600.css'
 import '@fontsource/open-sans/latin-ext-600.css'
 import '@fontsource/open-sans/latin-700.css'
 import '@fontsource/open-sans/latin-ext-700.css'
+import './brand/open-sans.css'
 export {}
