@@ -45,7 +45,7 @@ export const TALLY_AR: Record<string, string> = {
   'Optional: past sales from Tally (old invoices and rates)': 'اختياري: المبيعات السابقة من Tally (الفواتير والأسعار القديمة)',
   'This does not look like a Tally XML export. In Tally choose Export › Masters, format XML.': 'لا يبدو هذا ملف XML مصدّراً من Tally. في Tally اختر Export › Masters بصيغة XML.',
   // Live from Tally (2 Jan 2027)
-  'Live from Tally': 'مباشر من Tally', 'Install': 'التثبيت', 'Choose company': 'اختيار الشركة', 'Connected': 'متصل', 'Sales history': 'سجل المبيعات',
+  'Live from Tally': 'مباشر من Tally', 'Tally connection': 'الربط مع Tally', 'Install': 'التثبيت', 'Choose company': 'اختيار الشركة', 'Connected': 'متصل', 'Sales history': 'سجل المبيعات',
   'Only an administrator can connect Tally.': 'يمكن للمسؤول فقط ربط Tally.',
   'PC not connected': 'الحاسوب غير متصل', 'Tally is closed': 'Tally مغلق', 'Company not open in Tally': 'الشركة غير مفتوحة في Tally',
   'Connector downloaded. Run it on the PC where Tally is open.': 'تم تنزيل برنامج الربط. شغّله على الحاسوب الذي يعمل عليه Tally.',
