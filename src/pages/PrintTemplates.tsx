@@ -79,7 +79,7 @@ export function PrintTemplatesPage() {
       </article>)}
       <article className="card tp-card" data-testid="tp-card-standard"><div className="tp-mini"><PaperSheet small paper={quote} s={standard} /></div>
         <div className="tp-card-text"><h3>{tx('Standard design')}</h3><p className="small muted">{usedWords(standardUse)}</p></div>
-        <p className="tp-card-note small muted">{tx('Its look is changed under Customise when a document is open.')}</p></article>
+        <p className="tp-card-note small muted">{tx('Its look, your contact details and the QR code are changed under Customise when a document is open.')}</p></article>
     </div>
     <Section title="Template for each document">
       <div className="tp-all"><Field label="All documents"><select value={one} disabled={!admin || busy} onChange={e => T.assign(ALL_KINDS, e.target.value, said(e.target.value, ALL_KINDS))} data-testid="tp-use-all">{one === '*' && <option value="*" disabled>{tx('Different templates')}</option>}{options}</select></Field></div>

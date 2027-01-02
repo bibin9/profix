@@ -12,7 +12,7 @@ import {
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, Section, Field, Modal, EmptyState, Badge } from '../components/ui'
 import { printHtml } from '../lib/printDoc'
-import { docColour, headCss, letterhead } from '../lib/letterhead'
+import { docColour, headCss, letterfoot, letterhead } from '../lib/letterhead'
 import { t, t as tx } from '../lib/i18n'
 import { currencyDp, rateOn } from '../lib/currency'
 import { addDays, fmtAED, fmtDate, today, cx } from '../lib/util'
@@ -99,7 +99,7 @@ export function FxGainLossSection() {
 ${letterhead(idx.data.company, ['Exchange gain and loss', 'أرباح وخسائر فروق العملة'])}
 <h2>${fmtDate(from)} to ${fmtDate(to)}${cur ? ` (${esc(cur)})` : ''}</h2><table><thead><tr><th>Date</th><th>Type</th><th>Journal</th><th>Party</th><th>Amount</th><th>Rate</th><th>Documents</th><th>Gain / (loss) ${esc(r.base)}</th></tr></thead><tbody>
 ${rows.map(x => `<tr><td>${fmtDate(String(x.date))}</td><td>${x.kind}</td><td>${esc(String(x.journal))}</td><td>${esc(String(x.party))}</td><td>${esc(String(x.foreign))}</td><td>${esc(String(x.rate))}</td><td>${esc(String(x.docs))}</td><td class="n">${fmtAED(Number(x.gain))}</td></tr>`).join('')}</tbody></table>
-<p>Realised ${fmtAED(n(r.realised))} · Unrealised ${fmtAED(n(r.unrealised))} · <b>Net ${fmtAED(n(r.net))}</b></p></body></html>`, 'fx-gain-loss') }
+<p>Realised ${fmtAED(n(r.realised))} · Unrealised ${fmtAED(n(r.unrealised))} · <b>Net ${fmtAED(n(r.net))}</b></p>${letterfoot(idx.data.company)}</body></html>`, 'fx-gain-loss') }
   return (
     <Section title="Exchange gain and loss report">
       <ReportFilters testid="fxr-bar" clear={{ to: [`${t.slice(0, 4)}-01-01`, t], go: () => { setFrom(`${t.slice(0, 4)}-01-01`); setTo(t); setCur('') } }}><div className="toolbar slim">

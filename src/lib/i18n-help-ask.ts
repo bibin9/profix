@@ -3,6 +3,8 @@
 export const HELP_ASK_AR: Record<string, string> = {
   'How do I design our own invoice, quotation or other document?': 'كيف أصمم شكل الفاتورة أو عرض السعر أو أي مستند آخر؟',
   'An administrator makes a template in Settings › Print Templates: where the logo goes, which details are shown, the font, the colours and the columns. Each document type can have its own.': 'يُنشئ المسؤول قالباً من الإعدادات › قوالب الطباعة: مكان الشعار والبيانات الظاهرة والخط والألوان والأعمدة. ويمكن أن يكون لكل نوع من المستندات قالبه.',
+  'How do I show or move our phone, email, address or a QR code on documents?': 'كيف أُظهر أو أنقل هاتفنا أو بريدنا أو عنواننا أو رمز QR على المستندات؟',
+  'Open any document, click Customise and choose a place for each under Your contact details and QR code, then Save for everyone. On a print template they are parts you drag on the page.': 'افتح أي مستند واضغط تخصيص واختر مكاناً لكل منها ضمن بيانات الاتصال ورمز QR، ثم اضغط حفظ للجميع. وفي قالب الطباعة هي أجزاء تسحبها على الصفحة.',
   'How do I move the logo to the other side of the page?': 'كيف أنقل الشعار إلى الجهة الأخرى من الصفحة؟',
   'Open the template in Settings › Print Templates and drag the logo to its new place, then click Save template. A new template can start with the logo on the left, on the right or in the centre.': 'افتح القالب من الإعدادات › قوالب الطباعة واسحب الشعار إلى مكانه الجديد ثم اضغط حفظ القالب. ويمكن أن يبدأ القالب الجديد والشعار على اليسار أو اليمين أو في الوسط.',
   'How do I put a dropdown back to All or to what it was?': 'كيف أعيد قائمة منسدلة إلى الكل أو إلى ما كانت عليه؟',
