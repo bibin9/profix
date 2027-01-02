@@ -6,7 +6,8 @@ import { useState } from 'react'
 import { CheckCircle2, FileUp, History } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { api } from '../lib/server'
-import { Btn, Section } from './ui'
+import { Btn } from './ui'
+import { t as tx } from '../lib/i18n'
 import { fmtDate } from '../lib/util'
 
 interface Preview {
@@ -40,7 +41,7 @@ export function TallySalesImport() {
   }
   const c = pre?.counts
   return (
-    <Section title={<span><History size={16} aria-hidden /> Past sales from Tally (old invoices and rates)</span>}>
+    <details className="card tsh" open={!!name || !!done} data-testid="tsh"><summary><History size={16} aria-hidden /> <b>{tx('Optional: past sales from Tally (old invoices and rates)')}</b></summary><div className="tsh-body">
       <p className="small muted">Bring in Tally's sales invoices as history, so every customer's old rates show in Customer Last Rates and on a new order line from the first day. Nothing is posted: no invoice, stock or balance changes. Import the Tally masters (customers and items) first; lines are matched to them by name.</p>
       <ol className="small">
         <li><b>TallyPrime:</b> Display › Day Book, press <kbd>Alt</kbd>+<kbd>F2</kbd> for the period, then <kbd>Alt</kbd>+<kbd>E</kbd> (Export), format <i>XML (Data Interchange)</i>.</li>
@@ -64,6 +65,6 @@ export function TallySalesImport() {
           </div>
         </div>}
       </>}
-    </Section>
+    </div></details>
   )
 }

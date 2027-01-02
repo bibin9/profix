@@ -4,6 +4,8 @@ import { seedData } from '../src/lib/seed'
 import { buildIndex, balance } from '../src/lib/engine'
 import { journalFor, trialBalance } from '../src/lib/accounting'
 import { applyRows, checkRows, defaultOptions, importDef, mapColumns, parseDate, parseDelimited, parseNum, previewBundle, runBundle, sampleRows, templateHeader, toRecords, IMPORT_DEFS, type ImportKind } from '../src/lib/dataimport'
+import { readFileSync } from 'node:fs'
+import { TALLY_NOTES_AR } from '../src/lib/i18n-tally'
 import { readTally, sampleTallyXml, tallyParts, guessWarehouse } from '../src/lib/tally'
 import { addDays, today } from '../src/lib/util'
 
@@ -148,8 +150,6 @@ test('chart of accounts and ledger balances: codes given out by type, AR and sto
 
 test('Tally: ledgers, bill-wise balances, items and batches come across and the books balance', () => {
   const d = seedData()
-  // Tally sells this bulb at 7.50, so its box of 24 at 204.00 would be dearer per piece (refused since 27 Dec)
-  for (const u of d.items.find(i => i.sku === 'BLB-09')!.uoms!) u.price = u.uom === 'BOX' ? 180 : 1700
   const t = readTally(sampleTallyXml(), d)
   assert.equal(t.company, 'Desert Rose Electricals LLC')
   assert.equal(t.items.length, 3)
@@ -209,4 +209,21 @@ test('PF8-009: a TRN on an imported customer or supplier is 15 digits starting w
     p.country = 'SA'
     assert.deepEqual(at({ name: p.name, trn: '312345678900003' }).errors, [])
   }
+})
+
+test('Tally: a foreign balance, and money on account that the bills do not cover, come in right', () => {
+  const d = seedData()
+  const L = (n: string, o: string, bills: string) => `<LEDGER NAME="${n}"><PARENT>Sundry Debtors</PARENT><OPENINGBALANCE>${o}</OPENINGBALANCE>${bills}</LEDGER>`
+  const B = (n: string, o: string) => `<BILLALLOCATIONS.LIST><NAME>${n}</NAME><BILLDATE>20261101</BILLDATE><OPENINGBALANCE>${o}</OPENINGBALANCE></BILLALLOCATIONS.LIST>`
+  const t = readTally(`<ENVELOPE>${L('Nairobi', '-$1000.00 @ AED 3.6725/$ = -AED 3672.50', '')}${L('Lump', '-5,000.00', B('A', '-4200.00'))}</ENVELOPE>`, d)
+  const rows = tallyParts(t, d, {}).parts.find(p => p.kind === 'customers')!.recs.map(r => [r.values.name, r.values.openingBalance, r.values.openingRef])
+  assert.deepEqual(rows, [['Nairobi', '3672.5', ''], ['Lump', '4200', 'A'], ['Lump', '800', 'On account']])
+})
+
+test('Tally: every note the server writes about a file has its Arabic', () => {
+  const src = readFileSync('server/src/routes/imports.ts', 'utf8'), plan = src.slice(src.indexOf('async function plan('), src.indexOf('async function execute('))
+  const said = [...plan.matchAll(/(?:errors|warnings)\.push\((`(?:[^`$]|\$\{(?:[^{}])*\}|\$)*`|'(?:[^'\\]|\\.)*')\)/g)].map(m => m[1].slice(1, -1).replace(/\$\{([^{}]*)\}/g, (_x, e: string) => /\? '([^']+)'/.exec(e)?.[1] ?? '7'))
+  assert.ok(said.length >= 28, `${said.length} notes read`)
+  const notForTheScreen = /^Warehouse 7 does not exist|^Godown 7: warehouse/ // the screen only sends warehouses it was given
+  assert.deepEqual(said.filter(s => !notForTheScreen.test(s) && !TALLY_NOTES_AR.some(([re]) => re.test(s))), [])
 })

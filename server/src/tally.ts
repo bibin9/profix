@@ -48,6 +48,17 @@ function names(n: XNode) {
 }
 /** "100 Nos", "-1,250.00", "12.50/Nos" → the number. */
 const num = (s: string) => { const m = s.replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : 0 }
+/**
+ * A Tally amount with its sign. A balance kept in a foreign currency reads "-$1000.00 @ AED 3.6725/$ = -AED 3672.50": the
+ * books hold what is after the = sign, in the base currency. The sign can stand before the currency ("-AED 3672.50").
+ */
+export const money = (s: string) => {
+  const part = s.includes('=') ? s.slice(s.lastIndexOf('=') + 1) : s
+  const m = part.replace(/,/g, '').match(/\d+(\.\d+)?|\.\d+/)
+  if (!m) return 0
+  const before = part.slice(0, part.search(/[\d.]*\d/))
+  return /-/.test(before) || /\(-\)/.test(part) ? -Number(m[0]) : Number(m[0])
+}
 const MONTHS: Record<string, string> = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' }
 /** Tally dates: 20260401, 1-Apr-2026, 01-04-2026, 2026-04-01 → YYYY-MM-DD. */
 export function tallyDate(s: string): string {
@@ -75,12 +86,26 @@ export const TALLY_ROOTS: Record<string, { type: 'Asset' | 'Liability' | 'Equity
 
 export interface TallyBill { ref: string; date: string; amount: number; days?: number }
 export interface TallyLedger {
-  name: string; parent: string; root: string; opening: number; bills: TallyBill[]
+  name: string; parent: string; root: string; opening: number; /** the part of the balance no bill explains (Tally: On Account), already among the bills */ onAccount: number; bills: TallyBill[]
   phone: string; email: string; contact: string; address: string[]; state: string; trn: string; creditDays?: number; creditLimit?: number
 }
 export interface TallyLot { godown: string; batch: string; qty: number; value: number; expiry: string; mfg: string }
-export interface TallyItem { name: string; alias: string; group: string; category: string; unit: string; cost: number; price: number; hs: string; batchwise: boolean; lots: TallyLot[] }
-export interface TallyFile { company: string; ledgers: TallyLedger[]; items: TallyItem[]; godowns: string[]; units: string[]; vouchers: number }
+/** A unit besides the stock unit: one of it holds `factor` stock units. */
+export interface TallyPack { unit: string; factor: number }
+export interface TallyItem { packs: TallyPack[]; /** lots Tally shows below zero: [godown, quantity, value] */ negative: TallyLot[]; name: string; alias: string; group: string; category: string; unit: string; cost: number; price: number; hs: string; batchwise: boolean; lots: TallyLot[] }
+/** The ledger groups a company made itself: each goes under its parent, which is another of them or one of Tally's own. */
+export interface TallyGroup { name: string; parent: string; root: string }
+export interface TallyUnit { name: string; decimals: number }
+export interface TallyFile { company: string; groups: TallyGroup[]; ledgers: TallyLedger[]; items: TallyItem[]; godowns: string[]; units: TallyUnit[]; vouchers: number }
+
+/** The TRN wherever this Tally version keeps it: a 15-digit number in a tag about VAT, tax or registration. */
+function anyTrn(n: XNode): string {
+  for (const k of n.kids) {
+    if (/VAT|TAX|TRN|TIN|REG/.test(k.tag) && /^1[\d\s-]{14,20}$/.test(k.text)) return k.text
+    const in1 = anyTrn(k); if (in1) return in1
+  }
+  return ''
+}
 
 export function readTally(xml: string): TallyFile {
   if (!/<ENVELOPE|<TALLYMESSAGE|<LEDGER|<STOCKITEM/i.test(xml)) throw new Error('This does not look like a Tally XML export. In Tally choose Export › Masters, format XML.')
@@ -102,32 +127,70 @@ export function readTally(xml: string): TallyFile {
     const address = kids(kid(l, 'ADDRESS.LIST'), 'ADDRESS').map(a => a.text).filter(Boolean)
     const mail = kid(l, 'LEDMAILINGDETAILS.LIST')
     const mailAddr = kids(kid(mail, 'ADDRESS.LIST'), 'ADDRESS').map(a => a.text).filter(Boolean)
-    const trn = txt(l, 'VATTINNUMBER', 'TRNNUMBER', 'VATREGISTRATIONNUMBER', 'TAXREGISTRATIONNUMBER', 'PARTYGSTIN').replace(/[\s-]/g, '')
+    const trn = [txt(l, 'VATTINNUMBER', 'TRNNUMBER', 'VATREGISTRATIONNUMBER', 'TAXREGISTRATIONNUMBER', 'PARTYGSTIN'), anyTrn(l)].map(x => x.replace(/[\s-]/g, '')).find(x => /^1\d{14}$/.test(x)) ?? ''
+    const openingText = txt(l, 'OPENINGBALANCE'), opening = money(openingText)
+    const bills: TallyBill[] = kids(l, 'BILLALLOCATIONS.LIST').map(b => ({ ref: txt(b, 'NAME'), date: tallyDate(txt(b, 'BILLDATE')), amount: money(txt(b, 'OPENINGBALANCE')), days: days(txt(b, 'BILLCREDITPERIOD')) })).filter(b => b.amount)
+    // the bills of a party may not add up to its balance (money taken on account): the rest comes too, or the party's balance would be wrong
+    const onAccount = bills.length && openingText ? Math.round((opening - bills.reduce((t, b) => t + b.amount, 0)) * 100) / 100 : 0
+    if (onAccount) bills.push({ ref: 'On account', date: '', amount: onAccount })
     return {
-      name, parent, root: rootGroup(parent), opening: num(txt(l, 'OPENINGBALANCE')),
-      bills: kids(l, 'BILLALLOCATIONS.LIST').map(b => ({ ref: txt(b, 'NAME'), date: tallyDate(txt(b, 'BILLDATE')), amount: num(txt(b, 'OPENINGBALANCE')), days: days(txt(b, 'BILLCREDITPERIOD')) })).filter(b => b.amount),
+      name, parent, root: rootGroup(parent), opening, onAccount, bills,
       phone: txt(l, 'LEDGERMOBILE', 'LEDGERPHONE'), email: txt(l, 'EMAIL'), contact: txt(l, 'LEDGERCONTACT'),
       address: address.length ? address : mailAddr, state: txt(mail, 'STATE') || txt(l, 'LEDSTATENAME', 'STATENAME'),
-      trn: /^1\d{14}$/.test(trn) ? trn : '', creditDays: days(txt(l, 'BILLCREDITPERIOD')), creditLimit: Math.abs(num(txt(l, 'CREDITLIMIT'))) || undefined,
+      trn, creditDays: days(txt(l, 'BILLCREDITPERIOD')), creditLimit: Math.abs(money(txt(l, 'CREDITLIMIT'))) || undefined,
     }
   }).filter(l => l.name)
   const stockParent = new Map(findAll(root, 'STOCKGROUP').map(g => [names(g).name, txt(g, 'PARENT')]))
   const topOf = (g: string) => { let x = g; for (let i = 0; i < 20; i++) { const up = stockParent.get(x); if (!up || up === 'Primary') return x; x = up } return x }
   const godowns = new Set(findAll(root, 'GODOWN').map(g => names(g).name).filter(Boolean))
+  // units: a compound unit (Box of 12 Nos) is counted here in its smaller unit, with the bigger one as a pack
+  const unitNodes = new Map(findAll(root, 'UNIT').map(u => [names(u).name, u]))
+  const compound = new Map<string, { first: string; second: string; factor: number }>()
+  for (const [name, u] of unitNodes) {
+    const factor = Math.abs(num(txt(u, 'CONVERSION'))), first = txt(u, 'BASEUNITS'), second = txt(u, 'ADDITIONALUNITS')
+    if (/^no$/i.test(txt(u, 'ISSIMPLEUNIT')) && first && second && factor > 0) compound.set(name, { first, second, factor })
+  }
+  const stockUnit = (u: string) => compound.get(u)?.second ?? u
   const items: TallyItem[] = findAll(root, 'STOCKITEM').map(s => {
-    const { name, aliases } = names(s), unit = txt(s, 'BASEUNITS'), group = txt(s, 'PARENT')
-    const rate = (list: string) => { const r = kids(s, list).map(x => txt(x, 'RATE')).filter(Boolean).at(-1); return r ? num(r) : 0 }
-    let lots: TallyLot[] = kids(s, 'BATCHALLOCATIONS.LIST').map(b => ({ godown: txt(b, 'GODOWNNAME') || 'Main Location', batch: txt(b, 'BATCHNAME'), qty: num(txt(b, 'OPENINGBALANCE')),
-      value: Math.abs(num(txt(b, 'OPENINGVALUE'))), expiry: tallyDate(txt(b, 'EXPIRYPERIOD')), mfg: tallyDate(txt(b, 'MFDON')) })).filter(b => b.qty)
-    if (!lots.length && num(txt(s, 'OPENINGBALANCE'))) lots = [{ godown: 'Main Location', batch: '', qty: num(txt(s, 'OPENINGBALANCE')), value: Math.abs(num(txt(s, 'OPENINGVALUE'))), expiry: '', mfg: '' }]
-    lots.forEach(b => { godowns.add(b.godown); if (b.batch === 'Primary Batch') b.batch = '' })
+    const { name, aliases } = names(s), base = txt(s, 'BASEUNITS'), group = txt(s, 'PARENT')
+    const cu = compound.get(base), unit = stockUnit(base)
+    /** " 10-6 Box" or " 10 Box 6 Nos" of a Box of 12 Nos: 126. */
+    const qtyOf = (t: string) => {
+      const first = t.split('=')[0]!
+      if (!cu) return num(first)
+      const m = first.replace(/,/g, '').match(/(-?)\s*(\d+(?:\.\d+)?)(?:\D+(\d+(?:\.\d+)?))?/)
+      if (!m) return 0
+      const q = Math.round((Number(m[2]) * cu.factor + Number(m[3] ?? 0)) * 10000) / 10000
+      return m[1] ? -q : q
+    }
+    const rate = (list: string) => {
+      const r = kids(s, list).map(x => txt(x, 'RATE')).filter(Boolean).at(-1)
+      if (!r) return 0
+      const per = (r.split('/').at(-1) ?? '').trim()
+      return Math.abs(money(r.split('/')[0]!)) / (cu && per !== cu.second ? cu.factor : 1)
+    }
+    const all: TallyLot[] = kids(s, 'BATCHALLOCATIONS.LIST').map(b => ({ godown: txt(b, 'GODOWNNAME') || 'Main Location', batch: txt(b, 'BATCHNAME'), qty: qtyOf(txt(b, 'OPENINGBALANCE')),
+      value: Math.abs(money(txt(b, 'OPENINGVALUE'))), expiry: tallyDate(txt(b, 'EXPIRYPERIOD')), mfg: tallyDate(txt(b, 'MFDON')) })).filter(b => b.qty)
+    if (!all.length && qtyOf(txt(s, 'OPENINGBALANCE'))) all.push({ godown: 'Main Location', batch: '', qty: qtyOf(txt(s, 'OPENINGBALANCE')), value: Math.abs(money(txt(s, 'OPENINGVALUE'))), expiry: '', mfg: '' })
+    all.forEach(b => { if (b.batch === 'Primary Batch') b.batch = ''; if (b.mfg && b.expiry && b.expiry <= b.mfg) b.mfg = '' })
+    const lots = all.filter(b => b.qty > 0), negative = all.filter(b => b.qty < 0)
+    lots.forEach(b => godowns.add(b.godown))
+    const packs: TallyPack[] = cu ? [{ unit: cu.first, factor: cu.factor }] : []
+    // an alternate unit, "1 Box = 12 Nos": Tally keeps the two numbers apart; the pack is the bigger of the two
+    const alt = txt(s, 'ADDITIONALUNITS'), n1 = Math.abs(num(txt(s, 'CONVERSION'))), n2 = Math.abs(num(txt(s, 'DENOMINATOR'))) || 1
+    if (alt && n1 && stockUnit(alt) !== unit && !packs.some(x => x.unit === alt)) packs.push({ unit: stockUnit(alt), factor: Math.round(Math.max(n1, n2) / Math.min(n1, n2) * 1e6) / 1e6 })
     const real = group && group !== 'Primary' ? group : ''
-    return { name, alias: aliases[0] ?? txt(s, 'PARTNO'), group: real, category: txt(s, 'CATEGORY') || (real ? topOf(real) : ''), unit,
+    return { name, alias: aliases[0] ?? txt(s, 'PARTNO'), group: real, category: txt(s, 'CATEGORY') || (real ? topOf(real) : ''), unit, packs, negative,
       cost: rate('STANDARDCOSTLIST.LIST'), price: rate('STANDARDPRICELIST.LIST'), hs: txt(s, 'HSNCODE') || txt(kid(s, 'GSTDETAILS.LIST'), 'HSNCODE'),
       batchwise: /^yes$/i.test(txt(s, 'ISBATCHWISEON')), lots }
   }).filter(i => i.name)
-  const units = [...new Set(findAll(root, 'UNIT').map(u => names(u).name).concat(items.map(i => i.unit)).filter(Boolean))]
-  return { company: findAll(root, 'SVCURRENTCOMPANY')[0]?.text ?? '', ledgers, items, godowns: [...godowns], units, vouchers: findAll(root, 'VOUCHER').length }
+  const simple = [...unitNodes.keys()].filter(u => !compound.has(u))
+  const places = (n: number) => Math.min(4, (String(n).split('.')[1] ?? '').length)
+  const units: TallyUnit[] = [...new Set([...simple, ...items.flatMap(i => [i.unit, ...i.packs.map(k => k.unit)])].filter(Boolean))].map(u => ({ name: u,
+    // as many decimals as Tally gives the unit, or as its opening stock uses
+    decimals: Math.min(4, Math.max(num(txt(unitNodes.get(u), 'DECIMALPLACES')), ...items.filter(i => i.unit === u).flatMap(i => i.lots.map(l => places(l.qty))), 0)) }))
+  const groups: TallyGroup[] = findAll(root, 'GROUP').map(g => ({ name: names(g).name, parent: txt(g, 'PARENT'), root: rootGroup(names(g).name) })).filter(g => g.name && g.root && !TALLY_ROOTS[g.name.toLowerCase()])
+  return { company: findAll(root, 'SVCURRENTCOMPANY')[0]?.text ?? '', groups, ledgers, items, godowns: [...godowns], units, vouchers: findAll(root, 'VOUCHER').length }
 }
 
 /** Tally unit names to our unit codes. */

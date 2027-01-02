@@ -9,7 +9,7 @@ import { LIBRARY, SOURCES, homeKey, runSpec, sourceFor, type BuilderSpec } from 
 import { outTable } from '../src/reports/outTable'
 import { drillOf } from '../src/reports/DrillPanel'
 import { SECTIONS, hubDistinct, hubEntries, hubSections, needsSetup, subjectOf, type CatId } from '../src/reports/mis/catalog'
-import { round2 } from '../src/lib/util'
+import { addDays, round2, today } from '../src/lib/util'
 
 const idx = buildIndex(seedData())
 const ready = hubDistinct(hubEntries()).filter(e => !needsSetup(e))
@@ -151,7 +151,7 @@ test('three levels, and a name left empty, open at every level', () => {
   assert.deepEqual(clicks('Blank', spec({ source: 'sales-items', columns: ['amount'], groupBy: 'finish', thenBy: ['customer'] })).bad, [])
 })
 test('a group with nothing this year opens the records of last year', () => {
-  const s = spec({ columns: ['net'], groupBy: 'customer', compare: 'last-year', from: '2027-01-01', to: '2027-12-31' }), out = runSpec(idx, s)
+  const s = spec({ columns: ['net'], groupBy: 'customer', compare: 'last-year', from: addDays(today(), 1), to: addDays(today(), 364) }), out = runSpec(idx, s)
   assert.ok(out.groups!.length && out.groups!.every(g => !g.rows.length))
   for (const g of out.groups!) { const d = drillOf(out, { group: g.name }, 'T')!; assert.equal(sum(d.rows, 'net'), g.before); assert.match(d.title, /Same period last year/) }
 })

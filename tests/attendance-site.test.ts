@@ -14,7 +14,8 @@ function setup() {
   // a clean slate for the month: no payroll lock, no seeded musters
   let day = addDays(T, -1)
   while ([0, 6].includes(new Date(day + 'T00:00:00Z').getUTCDay())) day = addDays(day, -1)
-  d.payrolls = d.payrolls.filter(r => r.month !== day.slice(0, 7))
+  // a night shift may start on the last day of the month before (2 Jan: 31 Dec), so that month is open too
+  d.payrolls = d.payrolls.filter(r => r.month !== day.slice(0, 7) && r.month !== addDays(day, -1).slice(0, 7))
   d.musters = []
   const sites = (d.projects ?? []).filter(p => p.status === 'Open' && p.start <= day)
   const crew = d.employees.filter(e => e.status !== 'Left' && e.joinDate < day && !H.onLeave(d, e.id, day) && !C.checkins(d).some(c => c.empId === e.id && c.date === day) && !(d.timesheets ?? []).some(t => t.empId === e.id && t.date === day)).slice(0, 3)

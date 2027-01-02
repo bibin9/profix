@@ -258,7 +258,10 @@ unmapped godown or a unit we do not know are listed as errors, and errors block 
   so it ages and can be settled with a normal receipt or payment. Advances go to customer and supplier advance.
 - Ledger opening balances as one opening journal. When Tally's trial balance agrees, Opening Balance Equity is unchanged.
 
-The same file cannot be imported twice. Tally vouchers in the file are counted and ignored; only opening positions move.
+The same file cannot be imported twice, and the balances of one Tally company come in once: a corrected export with balances is
+refused. `bring: 'masters'` adds the lists without posting anything, before go-live or for what is new later. Opening bills
+already here are skipped, closed books are respected, and everything the import does differently from Tally is a warning in the
+preview. Tally vouchers in the file are counted and ignored; only opening positions move.
 
 ## Customer and supplier ratings
 

@@ -413,7 +413,7 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Add compound units such as BOX of 12 PCS with New compound unit, picking both units from the list.' },
       ] },
       { title: 'Bring in your lists', screen: 'settings:import', clicks: [
-        { do: 'Moving from Tally? Click From Tally and choose the XML export of All Masters: ledgers, parties with their open bills, and items with their stock come across in one go.' },
+        { do: 'Moving from Tally? Click From Tally and follow its three steps: export, check, done. Ledgers, customers and suppliers with their open bills, and items with their stock come across in one go, so the next two steps are already done.' },
         { do: 'From spreadsheets or another system: import Items, Customers, Suppliers, Employees and the Chart of accounts from Excel, one template each.', see: 'Each row is checked first; only good rows are brought in.' },
       ] },
       { title: 'Opening stock', screen: 'inventory:opening-stock', clicks: [
