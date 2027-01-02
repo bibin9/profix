@@ -5,8 +5,10 @@
    balances, and employees. Records are saved one by one; a row the server refuses is reported with the server's reason and the
    others still go in. Importing the same file again updates what is there by SKU, code or name, so nothing doubles. */
 import type { Data, Employee, Item, Party } from './types'
-import { applyRows, type CheckedRow, type ImportKind, type ImportOptions } from './dataimport'
-import { accountOnServer, createEmployeeOnServer, employeeOnServer, employeesOnServer, openingBalancesOnServer, openingStockOnServer, saveItemOnServer, savePartyOnServer, unitOnServer, unitUpdateOnServer, updateEmployeeOnServer, type SEmployee, type SEmployeeIn } from './server'
+import { applyRows, familyPlans, type CheckedRow, type ImportKind, type ImportOptions, type ImportRecord, type MissingValue } from './dataimport'
+import { sharedSpec, valuesOf, type FamilyHere, type FamilyPlan } from './itemImport'
+import { catNodes, specValue } from './catalogue'
+import { accountOnServer, catAttrNewOnServer, catNewOnServer, createEmployeeOnServer, createFamilyOnServer, extendFamilyOnServer, listValueOnServer, templateOnServer, templatesOnServer, employeeOnServer, employeesOnServer, openingBalancesOnServer, openingStockOnServer, saveItemOnServer, savePartyOnServer, unitOnServer, unitUpdateOnServer, updateEmployeeOnServer, type SEmployee, type SEmployeeIn } from './server'
 import { simpleUnits } from './units'
 import { allGroups } from './coa'
 
@@ -36,6 +38,71 @@ const employeeBody = (e: Employee, cur?: SEmployee): SEmployeeIn => {
   }
 }
 
+const low = (s: string) => s.trim().toLowerCase()
+/** The product families an item file touches: those it names and those its items are already in, with what their variants differ by. */
+export async function familiesForImport(d: Data, recs: ImportRecord[]): Promise<{ families: FamilyHere[]; familySkus: string[] }> {
+  const named = new Set(recs.map(r => low(r.values.family ?? '')).filter(Boolean))
+  const mine = new Set(recs.filter(r => [1, 2, 3, 4].some(n => r.values[`attr${n}Value`])).map(r => d.items.find(i => i.sku.toUpperCase() === (r.values.sku ?? '').trim().toUpperCase())?.familySku).filter((s): s is string => !!s))
+  if (!named.size && !mine.size) return { families: [], familySkus: [] }
+  const { rows } = await templatesOnServer()
+  const families: FamilyHere[] = []
+  for (const t of rows.filter(t => named.has(low(t.name)) || named.has(low(t.sku)) || mine.has(t.sku))) {
+    const f = await templateOnServer(t.sku)
+    families.push({ sku: f.sku, name: f.name, attributes: f.attributes.map(a => ({ name: a.name, values: a.values.map(v => v.value) })), variants: f.variants.map(v => ({ sku: v.sku, values: v.values })) })
+  }
+  return { families, familySkus: rows.map(t => t.sku) }
+}
+/** Adds what the check said is not set up yet: list values, category levels (each under its parent) and the attributes of a category. Returns what was added, and the first refusal. */
+export async function addMissingOnServer(d: Data, missing: MissingValue[]): Promise<{ added: string[]; problem: string }> {
+  const added: string[] = []; let problem = ''
+  const key = (p: string[]) => p.map(low).join(' › '), ids = new Map(catNodes(d).map(n => [low(n.path), n.id]))
+  const ORDER = { city: 0, item_category: 1, item_group: 2, node: 3, attribute: 4 }
+  // categories first: a group is added under its category, an attribute to a category that is there
+  for (const m of [...missing].sort((a, b) => ORDER[a.list] - ORDER[b.list] || ('path' in a && 'path' in b ? a.path.length - b.path.length : 0))) {
+    try {
+      if (m.list === 'node') {
+        const parent = m.path.length > 1 ? ids.get(key(m.path.slice(0, -1))) : null
+        // its own parent was refused just before, and that is the reason to show
+        if (parent === undefined) continue
+        ids.set(key(m.path), (await catNewOnServer(m.name, parent)).id)
+      } else if (m.list === 'attribute') {
+        const cat = ids.get(key(m.path))
+        if (!cat) continue
+        await catAttrNewOnServer(cat, { name: m.name, unit: m.unit, kind: 'text', options: [], required: false, filterable: true })
+      } else await listValueOnServer(m.list, m.parent ? { name: m.name, parent: m.parent } : { name: m.name })
+      added.push(m.name)
+    } catch (e) { problem ||= `${m.name}: ${msg(e)}` }
+  }
+  return { added, problem }
+}
+const dec4 = (x: number) => String(Math.round(x * 1e4) / 1e4)
+/** Makes one product family, or adds to one already here, with the file's items as its variants. The rest of each item (packs, VAT,
+ *  shelf…) is saved after it, as on the item form. Returns the items made and why the others were not. */
+async function familyOnServer(c: Data, p: FamilyPlan): Promise<{ made: Set<string>; problem: string }> {
+  const made = new Set<string>(), item = (sku: string) => c.items.find(i => i.sku === sku)!
+  const variant = (r: FamilyPlan['rows'][number]) => { const it = item(r.sku); return { values: Object.fromEntries(p.vary.map(a => [a, specValue(r.spec, a)])), sku: r.sku, name: it.name.slice(0, 200), ...(it.barcode ? { barcode: it.barcode } : {}), uom: it.uom, cost: dec4(it.cost), price: dec4(it.price), ...(it.description ? { description: it.description } : {}) } }
+  let left = [...p.rows], here = !!p.here
+  try {
+    if (!here) {
+      // the server makes a family with at most 20 values of an attribute and 200 variants at a time; the others are added to it
+      const first: typeof left = []
+      for (const r of left) if (first.length < 200 && p.vary.every(a => valuesOf([...first, r], a).length <= 20)) first.push(r)
+      const t = item(first[0]!.sku), same = (f: (i: Item) => string | undefined) => p.rows.every(r => f(item(r.sku)) === f(t)) ? f(t) ?? '' : ''
+      await createFamilyOnServer({ sku: p.sku, name: p.name, brand: same(i => i.brand), description: '', catId: t.catId ?? null, spec: sharedSpec(p.rows, p.vary), uom: t.uom, cost: dec4(t.cost), price: dec4(t.price), ...(t.taxCode ? { taxCode: t.taxCode } : {}),
+        attributes: p.vary.map(name => ({ name, values: valuesOf(first, name).map(value => ({ value })) })), variants: first.map(variant) })
+      for (const r of first) made.add(r.sku)
+      left = left.filter(r => !made.has(r.sku)); here = true
+    }
+    while (left.length) {
+      const some = left.slice(0, 200)
+      await extendFamilyOnServer(p.sku, { attributes: p.vary.map(name => ({ name, values: valuesOf(some, name) })), existing: [], spec: {}, variants: some.map(variant) })
+      for (const r of some) made.add(r.sku)
+      left = left.slice(200)
+    }
+    return { made, problem: '' }
+  } catch (e) { return { made, problem: msg(e) } }
+}
+
 export async function importOnServer(d: Data, kind: ImportKind, rows: CheckedRow[], o: ImportOptions, by: string): Promise<ServerImportResult> {
   const out: ServerImportResult = { created: 0, updated: 0, skipped: rows.filter(r => r.status === 'skip').length, failed: [], posted: [] }
   const ok = rows.filter(r => r.status === 'new' || r.status === 'update')
@@ -53,12 +120,27 @@ export async function importOnServer(d: Data, kind: ImportKind, rows: CheckedRow
     for (const u of simpleUnits(c).filter(x => !simpleUnits(d).some(y => y.code === x.code))) {
       try { await unitOnServer({ code: u.code, name: u.name, whole: u.whole, uqc: u.uqc }) } catch (e) { failRow({ line: 0, label: u.code }, e) }
     }
+    // product families first, with their items; what the family call does not carry is saved on each item below
+    const inFamily = new Map<string, { made: boolean; problem: string }>()
+    for (const p of familyPlans(d, ok, o)) {
+      const f = await familyOnServer(c, p)
+      for (const r of p.rows) inFamily.set(r.sku, { made: f.made.has(r.sku), problem: `Product family ${p.name}: ${f.problem}` })
+    }
     for (const r of ok) {
       const sku = (r.values.sku ?? '').trim().toUpperCase()
       const it = c.items.find(i => i.sku.toUpperCase() === sku)
       if (!it) continue
       const isNew = !before.has(sku)
       const lines = c.movements.filter(m => openIds.has(m.docId) && m.sku === it.sku).map(m => ({ wh: m.wh, qty: m.qty, cost: m.unitCost ?? it.cost, batch: (m as { batch?: string }).batch, expiry: (m as { expiry?: string }).expiry }))
+      const fam = inFamily.get(sku)
+      if (fam) {
+        if (!fam.made) { failRow(r, fam.problem); continue }
+        out.created++
+        // the item is there now: a refusal from here on leaves it, so say which part is missing
+        try { await saveItemOnServer(it as Item, false) } catch (e) { failRow(r, `Added, but its other details were not saved: ${msg(e)}`); continue }
+        if (lines.length) try { const s = await openingStockOnServer(o.date, lines.map(l => ({ ...l, sku: it.sku }))); out.posted.push(...s.docs.map(x => x.docNo)) } catch (e) { failRow(r, `Added, but its opening stock was not posted: ${msg(e)}`) }
+        continue
+      }
       try {
         if (!isNew && same(d.items.find(i => i.sku.toUpperCase() === sku), it) && !lines.length) { out.skipped++; continue }
         await saveItemOnServer(it as Item, isNew, isNew && lines.length ? { date: o.date, lines } : undefined)

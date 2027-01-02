@@ -8,6 +8,7 @@ import { addJournal, billBalance } from './accounting'
 import { audit } from './approvals'
 import { createStockEntry } from './stock'
 import { monthEnd } from './hr'
+import { unitDef } from './units'
 import { addDays, daysBetween, round2, round4, today, uid } from './util'
 import { profitLines } from '../reports/mis/profit'
 
@@ -182,7 +183,7 @@ export function postOpeningStock(d: Data, p: { date: string; lines: OpeningLine[
     const it = d.items.find(i => i.sku === l.sku) ?? fail(`Unknown item ${l.sku}.`)
     if (it.hasVariants) fail(`${l.sku} is a template. Enter stock against its variants.`)
     if (!d.warehouses.some(w => w.id === l.wh)) fail(`Choose a location for ${l.sku}.`)
-    if (!(l.qty > 0) || !Number.isInteger(l.qty)) fail(`Quantity for ${l.sku} must be a whole number above zero.`)
+    if (!(l.qty > 0) || (!Number.isInteger(l.qty) && unitDef(d, it.uom)?.whole !== false)) fail(`Quantity for ${l.sku} must be a whole number above zero.`)
     if (!(l.cost > 0)) fail(`Enter the unit cost (valuation rate) for ${l.sku}.`)
     if (it.batchTracked && !l.batch?.trim()) fail(`${l.sku} is tracked by batch. Enter the batch (lot) number.`)
     if (l.expiry && l.expiry < p.date && it.batchTracked) fail(`Batch ${l.batch} of ${l.sku} expired on ${l.expiry}. Write it off as damage instead of bringing it in.`)

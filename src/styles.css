@@ -1962,6 +1962,8 @@ html.dark .einv-pdf { background: #3a2a0a; border-color: #78350f; color: #fde68a
 .imp-counts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0 10px; }
 .imp-counts .seg { margin-inline-start: auto; }
 .imp-table { max-height: 460px; overflow: auto; }
+/* what a file needs that is not set up yet: a line for each kind */
+.imp-missing { margin: 4px 0 10px; display: grid; gap: 4px; } .imp-missing li { overflow-wrap: anywhere; }
 .imp-err { color: var(--red, #b42318); }
 .imp-row-err td:first-child { box-shadow: inset 3px 0 0 var(--red, #b42318); }
 .imp-done { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

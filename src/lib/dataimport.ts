@@ -14,6 +14,8 @@ import { ACC } from './accounting'
 import { CURRENCIES } from './currency'
 import { addUnit, setUnitUqc, simpleUnits, packInverted, resolveFactor, packPriceProblem, saveItemUnits } from './units'
 import { addDays, round2, round4, today, uid, currencyCode } from './util'
+import { catNode, chainOf, effectiveAttrs, specValue } from './catalogue'
+import { ATTR_SLOTS, attrCells, attrsIn, catalogueGaps, demoFamilies, fileIn, KIND_LABEL, kindIn, planFamilies, specIn, taxIn, taxName, type FamilyHere, type FamilyPlan, type TaxName } from './itemImport'
 
 export type ImportKind = 'items' | 'opening-stock' | 'customers' | 'suppliers' | 'employees' | 'accounts' | 'ledger-balances' | 'units'
 export interface ImportCol { key: string; label: string; required?: boolean; hint: string; example: string; aliases?: string[] }
@@ -73,6 +75,26 @@ export const IMPORT_DEFS: ImportDef[] = [
       C(`pack${n}Barcode`, `Pack ${n} barcode`, 'The barcode on the pack. Must not repeat. More than one: separate them with commas.', code, { aliases: names.map(x => `${x} barcode`) }),
       C(`pack${n}Price`, `Pack ${n} price`, 'Selling price of one pack, in AED. Blank: the list price times what it holds.', price, { aliases: names.map(x => `${x} price`) }),
     ]),
+    // 2 Jan: every other column of the single-sheet item template, after the older ones for the same reason
+    C('pack3Unit', 'Pack 3 unit', 'A third, bigger pack, such as PLT.', 'PLT'),
+    C('pack3Holds', 'Pack 3 holds', 'How many stock units one pack holds.', '2880', { aliases: ['pallet qty'] }),
+    C('pack3Barcode', 'Pack 3 barcode', 'The barcode on the pack. Must not repeat.', '', { aliases: ['pallet barcode'] }),
+    C('pack3Price', 'Pack 3 price', 'Selling price of one pack, in AED. Blank: the list price times what it holds.', '', { aliases: ['pallet price'] }),
+    C('kind', 'Item type', 'Stock item, Service or Non-stock item. Blank: Stock item.', 'Stock item'),
+    C('sub2', 'Sub category 2', 'A level below the sub category (stock group).', 'Panel lights', { aliases: ['sub category level 2', 'sub sub category'] }),
+    C('buyUom', 'Buying unit', 'The unit it is usually bought in: the stock unit or one of its packs.', 'CTN', { aliases: ['purchase unit', 'buy unit'] }),
+    C('sellUom', 'Selling unit', 'The unit it is usually sold in: the stock unit or one of its packs.', 'BOX', { aliases: ['sales unit', 'sell unit'] }),
+    ...ATTR_SLOTS.flatMap(n => { const [name, value] = ([['Colour', 'White'], ['Wattage (W)', '50'], ['Size', '60x60'], ['Material', 'Aluminium']] as const)[n - 1]!; return [
+      C(`attr${n}Name`, `Attribute ${n} name`, n === 1 ? 'What the item differs by, such as Colour or Size. A unit goes in brackets: Tip size (mm).' : 'Another attribute.', name),
+      C(`attr${n}Value`, `Attribute ${n} value`, 'The value this item has.', value),
+    ] }),
+    C('family', 'Product family', 'The same name on every item that is one product in different colours or sizes.', 'LED Panel', { aliases: ['family', 'variant of', 'item family'] }),
+    C('vat', 'VAT', 'VAT 5%, VAT 0% or Exempt. Blank: VAT 5%.', 'VAT 5%', { aliases: ['vat rate', 'tax code', 'vat code'] }),
+    C('partNumber', 'Maker’s part no.', 'The maker’s or supplier’s own number.', 'PHL-50W-WH', { aliases: ['makers part no', 'maker part no', 'manufacturer part no', 'mpn'] }),
+    C('oldCode', 'Old system code', 'The code it had before. Search still finds it.', 'OLD-1042', { aliases: ['old code', 'old item code', 'previous code'] }),
+    C('bin', 'Shelf / bin', 'Where it is kept, such as A-02-1.', 'A-02-1', { aliases: ['bin', 'shelf', 'rack', 'bin location'] }),
+    C('hasExpiry', 'Has expiry date', 'Yes or No. Batch-tracked items only.', 'No', { aliases: ['expiry tracked', 'expiry dated'] }),
+    C('description', 'Long description', 'Printed under the name on documents.', '', { aliases: ['full description', 'detailed description', 'specification'] }),
   ] },
   { id: 'opening-stock', label: 'Opening stock', blurb: 'Quantity and cost of each item by location, with batch and expiry where tracked. Posted as one opening stock entry.', perm: ['inventory', 'post'], posts: true, cols: [
     C('sku', 'SKU', 'Item code or barcode of an item already set up.', 'LED-12', { ...R, aliases: ['item code', 'code', 'item', 'barcode', 'part no'] }),
@@ -244,6 +266,10 @@ export interface ImportOptions {
   /** BRD v1.3 BR-84 (server build, the item catalogue): Category is optional: a blank one stays blank instead of becoming
    *  General. Brand is optional too (owner's choice, 22 Dec). */
   catalogue?: boolean
+  /** The company's tax codes, for the VAT column (server build; left out: the usual ones). */
+  taxCodes?: TaxName[] | null
+  /** The product families the file names that are already here, and every family's code (server build: read when the file is loaded). */
+  families?: FamilyHere[]; familySkus?: string[]
 }
 /** The go-live date suggested: the one already used for opening balances or stock, unless the books are closed through it. */
 export const defaultOptions = (d: Data): ImportOptions => {
@@ -280,18 +306,31 @@ function nextCode(d: Data, type: string, taken: Set<string>) {
 
 /** A value of one of the company's own lists (item categories, groups, cities), by its code or its name, as the server finds it. */
 const listed = (d: Data, list: string, v: string) => (d.lists?.values ?? []).find(x => x.list === list && x.active && (lc(x.code) === lc(v) || lc(x.name) === lc(v)))
-/** The list values a file uses that are not here yet, so they can be added together from the check. */
-export function missingValues(d: Data, kind: ImportKind, recs: ImportRecord[]): { list: 'item_category' | 'item_group' | 'city'; name: string; parent?: string }[] {
-  const out = new Map<string, { list: 'item_category' | 'item_group' | 'city'; name: string; parent?: string }>()
+/** What a file uses that is not set up here yet, so it can be added together from the check: a value of a list, a level of the category tree, or an attribute of a category. */
+export type MissingValue = { list: 'item_category' | 'item_group' | 'city'; name: string; parent?: string } | { list: 'node'; name: string; path: string[] } | { list: 'attribute'; name: string; path: string[]; unit: string }
+export function missingValues(d: Data, kind: ImportKind, recs: ImportRecord[]): MissingValue[] {
+  const out = new Map<string, MissingValue>()
   const want = (list: 'item_category' | 'item_group' | 'city', v: string | undefined, parent?: string) => { const name = v?.trim(); if (name && !listed(d, list, name)) out.set(`${list}|${lc(name)}`, { list, name, ...(parent ? { parent } : {}) }) }
+  if (kind === 'items' && d.catalogue) {
+    const gaps = catalogueGaps(d, recs.map(r => r.values), v => itemOf(d, v), v => byLists(d, v, itemOf(d, v)))
+    return [...gaps.nodes.map(n => ({ list: 'node' as const, name: n.path[n.path.length - 1]!, path: n.path })), ...gaps.attrs.map(a => ({ list: 'attribute' as const, ...a }))]
+  }
   if (kind === 'items') for (const r of recs) { want('item_category', r.values.category); want('item_group', r.values.group, r.values.category?.trim()) }
   if (kind === 'customers' || kind === 'suppliers') for (const r of recs) want('city', r.values.city, 'AE')
   return [...out.values()]
 }
+const itemOf = (d: Data, v: Record<string, string>) => { const sku = (v.sku ?? '').trim().toUpperCase(); return sku ? d.items.find(i => i.sku.toUpperCase() === sku) : undefined }
+/** A category and group that are on the company's lists but not in the category tree yet: the server files the item and makes the
+ *  place in the tree as it saves. Not enough once the row has more to file (a third level, attributes, a family). */
+const byLists = (d: Data, v: Record<string, string>, it?: Item) => {
+  if (it?.catId || v.sub2?.trim() || v.family?.trim() || attrsIn(v).length || !v.category?.trim() || !fileIn(d, v, it).missing.length) return false
+  const cat = listed(d, 'item_category', v.category), grp = v.group?.trim() ? listed(d, 'item_group', v.group) : undefined
+  return !!cat && (!v.group?.trim() || (!!grp && (!grp.parent || grp.parent === cat.code)))
+}
 
 /** Check every row against the company's data. Nothing is changed. */
 /** The packs a row of the items file names, with what is filled in for each. */
-const packsIn = (d: Data, v: Record<string, string>) => [1, 2].flatMap(n => {
+const packsIn = (d: Data, v: Record<string, string>) => [1, 2, 3].flatMap(n => {
   const g = (k: string) => (v[`pack${n}${k}`] ?? '').trim()
   return ['Unit', 'Holds', 'Barcode', 'Price'].some(g) ? [{ n, uom: g('Unit') ? unitCode(d, g('Unit')) : '', factor: parseNum(g('Holds')) ?? undefined, barcode: codesIn(g('Barcode'))[0], codes: codesIn(g('Barcode')), price: parseNum(g('Price')) ?? undefined }] : []
 })
@@ -321,6 +360,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
   if (kind === 'items') {
     const seen = new Set<string>(), codes = new Set<string>()
     const owner = new Map([...d.items, ...(d.inactiveItems ?? [])].flatMap(i => barcodesOf(i).map(b => [b.barcode, i.sku.toUpperCase()] as const)))
+    const oldOwner = new Map([...d.items, ...(d.inactiveItems ?? [])].filter(i => i.oldCode).map(i => [lc(i.oldCode!), i.sku.toUpperCase()])), oldSeen = new Set<string>()
     for (const r of recs) {
       const v = r.values, sku = (v.sku ?? '').trim().toUpperCase(), c = row(r, sku ? `${sku}${v.name ? ' · ' + v.name : ''}` : v.name || '(no SKU)')
       if (!sku) { c.errors.push('Enter the SKU.'); continue }
@@ -362,15 +402,23 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       }
       for (const [k, l] of [['cost', 'Standard cost'], ['price', 'List price'], ['minPrice', 'Bottom price']] as const) num(c, k, l)
       num(c, 'reorderLevel', 'Reorder level'); num(c, 'shelfLifeDays', 'Shelf life', { int: true })
-      if (o.catalogue) {
+      itemMore(d, c, it, o, { stockUnit, packs: after.map(u => u.uom), num: (k, l) => num(c, k, l) })
+      const old = lc(v.oldCode ?? '')
+      if (old) {
+        if (oldOwner.has(old) && oldOwner.get(old) !== sku) c.errors.push(`Old system code ${v.oldCode} is already used by ${oldOwner.get(old)}.`)
+        if (oldSeen.has(old)) c.errors.push(`Old system code ${v.oldCode} appears twice in the file.`); oldSeen.add(old)
+      }
+      if (o.catalogue && !d.catalogue) {
         const cat = v.category?.trim(), grp = v.group?.trim(), known = cat ? listed(d, 'item_category', cat) : undefined, g = grp ? listed(d, 'item_group', grp) : undefined
         if (cat && !known) c.errors.push(`Category “${cat}” is not in the item categories. Add it, then check again.`)
         if (grp && !g) c.errors.push(`Stock group “${grp}” is not in the item groups. Add it, then check again.`)
         else if (g?.parent && known && g.parent !== known.code) c.errors.push(`Stock group ${g.name} is under ${g.parent}, not ${known.code}.`)
+      }
+      if (o.catalogue) {
         if (yes(v.batchTracked) && !d.company.batchTracking) c.errors.push('Batch and expiry tracking is off for this company. Turn it on in Settings first.')
       }
       if (v.origin && !/^[A-Za-z]{2}$/.test(v.origin)) c.errors.push('Country of origin must be a two-letter code such as CN.')
-      for (const [k, l] of [['batchTracked', 'Track batch'], ['serialTracked', 'Track serial']] as const) if (v[k] && !yes(v[k]) && !no(v[k])) c.errors.push(`${l} must be Yes or No.`)
+      for (const [k, l] of [['batchTracked', 'Track batch'], ['serialTracked', 'Track serial'], ['hasExpiry', 'Has expiry date']] as const) if (v[k] && !yes(v[k]) && !no(v[k])) c.errors.push(`${l} must be Yes or No.`)
       const q = num(c, 'openingQty', 'Opening qty')
       if (q) {
         const wh = v.openingLocation ? findWh(d, v.openingLocation) : d.warehouses.find(w => w.id === o.wh)
@@ -379,10 +427,16 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
         if (!(rate && rate > 0)) c.errors.push('Enter the opening rate or the standard cost, so the stock has a value.')
         if (yes(v.batchTracked) || (it?.batchTracked && !no(v.batchTracked))) c.errors.push(`${sku} is tracked by batch: bring its stock in with the Opening stock import, which has the batch number.`)
         if (it?.hasVariants) c.errors.push(`${sku} is a template: enter stock against its variants.`)
-        if (wh && it && d.openings.length && hasOpening(d, it.sku, wh.id)) c.notes.push(`${sku} already has opening stock at ${wh.name}; this adds to it.`)
+        if (wh && it && hasOpening(d, it.sku, wh.id)) c.notes.push(`${sku} already has opening stock at ${wh.name}; this adds to it.`)
         if (!Number.isInteger(q) && simpleUnits(d).find(x => x.code === (it?.uom ?? unitCode(d, v.uom || 'PCS')))?.whole !== false) c.errors.push('Opening qty must be a whole number for this unit.')
         if (wh) c.notes.push(`Opening stock ${q} at ${wh.name}.`)
       }
+    }
+    for (const p of familyPlans(d, out, o)) for (const r of p.rows) {
+      const c = out.find(x => x.line === r.line)!
+      const stop = p.errors.get(r.line)
+      if (stop) c.errors.push(...stop)
+      else c.notes.push(p.here ? `Joins the product family ${p.here.name}.` : `Product family ${p.name} will be made, with this item in it.`)
     }
   }
 
@@ -399,7 +453,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       if (!wh) c.errors.push(v.location ? `Location “${v.location}” is not a warehouse here.` : 'Choose the default location.')
       const q = num(c, 'qty', 'Quantity')
       if (!q) c.errors.push('Enter a quantity above zero.')
-      else if (!Number.isInteger(q)) c.errors.push('Quantity must be a whole number.')
+      else if (!Number.isInteger(q) && simpleUnits(d).find(x => x.code === it.uom)?.whole !== false) c.errors.push('Quantity must be a whole number.')
       let rate = num(c, 'rate', 'Rate'); const value = num(c, 'value', 'Value')
       if (!rate && value && q) rate = round4(value / q)
       if (!(rate && rate > 0)) c.errors.push('Enter the rate or the value of the line.')
@@ -540,11 +594,99 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
   for (const c of out) if (c.errors.length) c.status = 'error'
   return out
 }
-const hasOpening = (d: Data, sku: string, wh: string) => { const ids = new Set(d.openings.map(o => o.id)); return d.movements.some(m => m.kind === 'OPENING' && m.sku === sku && m.wh === wh && ids.has(m.docId)) }
+/** Opening stock entered here: the demo lists its entries, the server marks the stock move itself. */
+const hasOpening = (d: Data, sku: string, wh: string) => { const ids = new Set(d.openings.map(o => o.id)); return d.movements.some(m => m.kind === 'OPENING' && m.sku === sku && m.wh === wh && (ids.has(m.docId) || m.srvId != null)) }
+
+/** The checks of the columns added with the single-sheet template: place in the tree, attributes, type, VAT, default units, expiry. */
+function itemMore(d: Data, c: CheckedRow, it: Item | undefined, o: ImportOptions, x: { stockUnit: string; packs: string[]; num: (k: string, l: string) => number | undefined }) {
+  const v = c.values, has = (k: string) => !!v[k]?.trim()
+  if (has('sub2') && !has('group')) c.errors.push('Sub category 2 needs the sub category (stock group) above it.')
+  let catId = it?.catId
+  if (d.catalogue && !byLists(d, v, it)) {
+    const f = fileIn(d, v, it)
+    for (const p of f.missing.slice(-1)) c.errors.push(`${p.length === 1 ? 'Category' : 'Sub category'} “${p.join(' › ')}” is not in the item categories. Add it, then check again.`)
+    if (f.off) c.errors.push(`${f.off} is inactive. Choose another category, or switch it on in Item Categories.`)
+    if (has('group') && !f.path.length) {
+      const g = listed(d, 'item_group', v.group!)
+      if (has('sub2')) c.errors.push('Enter the category above the sub category.')
+      else if (!g) c.errors.push(`Stock group “${v.group}” is not in the item groups. Enter its category too, then check again.`)
+    }
+    if (f.node) catId = f.node.id
+    if (f.missing.length) catId = undefined
+    const s = specIn(d, v, catId)
+    c.errors.push(...s.errors)
+    if (catId) {
+      for (const a of s.unknown) c.errors.push(`Attribute “${a.label}” is not set for ${catNode(d, catId)?.path}. Add it, then check again.`)
+      // the server asks for these on a new item, and when an item moves to another category
+      if (!it || catId !== it.catId) {
+        const none = effectiveAttrs(d, catId).filter(a => a.required && !specValue(s.spec, a.name) && !specValue(it?.spec, a.name))
+        if (none.length) c.errors.push(`${catNode(d, catId)?.path} needs ${none.map(a => a.name).join(', ')}.`)
+      }
+    }
+  } else c.errors.push(...specIn(d, v, catId).errors)
+  if (!o.catalogue && has('sub2')) c.notes.push('Sub category 2 is kept in the online edition only.')
+  const fam = it && (o.families ?? []).find(f => f.variants.some(x => x.sku === it.sku))
+  if (fam) {
+    const mine = fam.variants.find(x => x.sku === it!.sku)!.values, now = specIn(d, v, catId).spec
+    for (const a of fam.attributes) { const want = specValue(now, a.name); if (want && lc(want) !== lc(specValue(mine, a.name))) c.errors.push(`${a.name} of ${it!.sku} is set by its product family ${fam.name}. Change it in Item Variants.`) }
+  }
+  if (it && has('family') && !(fam && [lc(fam.name), lc(fam.sku)].includes(lc(v.family!)))) c.notes.push(`${it.sku} is already here on its own: it is updated, and stays outside the product family.`)
+
+  const word = has('kind') ? kindIn(v.kind!) : undefined
+  if (has('kind') && word === undefined) c.errors.push(`Item type “${v.kind}” must be Stock item, Service or Non-stock item.`)
+  const kind = word ?? it?.kind ?? ''
+  if (kind) {
+    const what = kind === 'service' ? 'a service' : 'a non-stock item'
+    if (!o.catalogue && word) c.notes.push(`Comes in as a stock item: ${what} is kept in the online edition only.`)
+    else {
+      if ((parseNum(v.reorderLevel) ?? 0) > 0) c.errors.push(`Reorder level is for stock items only: leave it blank for ${what}.`)
+      for (const [k, l] of [['batchTracked', 'Track batch'], ['serialTracked', 'Track serial'], ['hasExpiry', 'Has expiry date']] as const) if (yes(v[k])) c.errors.push(`${l} is for stock items only: choose No for ${what}.`)
+      if ((parseNum(v.openingQty) ?? 0) > 0) c.errors.push(`Opening qty is for stock items only: leave it blank for ${what}.`)
+      if (has('family')) c.errors.push(`Product family is for stock items only: leave it blank for ${what}.`)
+    }
+  }
+  if (has('vat') && !taxIn(v.vat!, o.taxCodes)) c.errors.push(`VAT “${v.vat}” must be VAT 5%, VAT 0% or Exempt.`)
+  for (const [k, l] of [['buyUom', 'Buying unit'], ['sellUom', 'Selling unit']] as const) if (has(k)) {
+    const u = unitCode(d, v[k]!)
+    if (u !== x.stockUnit && !x.packs.includes(u)) c.errors.push(`${l} ${v[k]} must be the stock unit (${x.stockUnit}) or one of its packs${x.packs.length ? ` (${x.packs.filter(Boolean).join(', ')})` : ''}.`)
+  }
+  if (yes(v.hasExpiry) && !(has('batchTracked') ? yes(v.batchTracked) : it?.batchTracked)) c.errors.push('Expiry dates are kept per batch: set Track batch to Yes too.')
+  const min = parseNum(v.minPrice) ?? it?.minPrice ?? 0, price = parseNum(v.price) ?? it?.price ?? 0
+  if (o.catalogue && (has('minPrice') || has('price')) && min > 0 && price > 0 && min > price) c.errors.push('Bottom price cannot be above the list price.')
+  for (const [k, l, max] of [['partNumber', 'Maker’s part no.', 60], ['oldCode', 'Old system code', 40], ['bin', 'Shelf / bin', 30], ['description', 'Long description', 2000]] as const) if ((v[k] ?? '').trim().length > max) c.errors.push(`${l} is longer than ${max} characters.`)
+}
+/** The product families the new rows make or join. Rows the family's own checks stop are named in each plan's errors. */
+export function familyPlans(d: Data, rows: CheckedRow[], o: ImportOptions): FamilyPlan[] {
+  const fam = rows.filter(r => r.status === 'new' && r.values.family?.trim() && r.values.sku?.trim())
+  if (!fam.length) return []
+  const here = o.catalogue ? o.families ?? [] : demoFamilies(d)
+  const taken = [...d.items, ...(d.inactiveItems ?? [])].map(i => i.sku).concat(o.familySkus ?? [], rows.map(r => (r.values.sku ?? '').trim()))
+  return planFamilies(fam.map(r => ({ family: r.values.family!, row: { line: r.line, sku: r.values.sku!.trim().toUpperCase(), spec: specIn(d, r.values, d.catalogue ? fileIn(d, r.values).node?.id : undefined).spec, cost: parseNum(r.values.cost) ?? 0, price: parseNum(r.values.price) ?? 0 } })), here, taken)
+}
 
 /* ---------------- posting ---------------- */
 export interface ImportResult { kind: ImportKind; created: number; updated: number; skipped: number; failed: number; posted: string[]; refs: string[] }
 
+function joinDemoFamily(d: Data, p: FamilyPlan) {
+  const first = d.items.find(i => i.sku === p.rows[0]!.sku)!
+  let t = d.items.find(i => i.sku === p.sku && i.hasVariants)
+  if (!t) { t = { sku: p.sku, name: p.name, barcode: '', uom: first.uom, category: first.category, group: first.group, cost: first.cost, price: first.price, reorderLevel: 0, hasVariants: true, attributes: p.vary.map(name => ({ name, values: [] })) }; d.items.push(t) }
+  for (const r of p.rows) {
+    const it = d.items.find(i => i.sku === r.sku)!, attrs: Record<string, string> = {}
+    for (const a of t.attributes!) {
+      const value = specValue(r.spec, a.name)
+      let had = a.values.find(x => lc(x.value) === lc(value))
+      if (!had) {
+        const base = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5) || 'V'
+        let code = base
+        for (let k = 2; a.values.some(x => x.code === code); k++) code = `${base}${k}`
+        had = { value, code }; a.values.push(had)
+      }
+      attrs[a.name] = had.value
+    }
+    Object.assign(it, { variantOf: t.sku, attrs })
+  }
+}
 /** Bring in every row that passed the checks. Rows with errors are left out. Throws (and nothing is kept) if a row fails while posting. */
 export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: ImportOptions, by: string): ImportResult {
   const ok = rows.filter(r => r.status === 'new' || r.status === 'update')
@@ -554,7 +696,7 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
   const set = <T extends object>(obj: T, patch: Partial<T>) => { for (const [k, v] of Object.entries(patch)) if (v !== undefined && v !== '') (obj as Record<string, unknown>)[k] = v; return obj }
 
   if (kind === 'items') {
-    const open: OpeningLine[] = []
+    const open: OpeningLine[] = [], plans = o.catalogue ? [] : familyPlans(d, ok, o)
     for (const r of ok) at(r, () => {
       const v = r.values, sku = v.sku.trim().toUpperCase()
       if (v.uom) { const u = unitCode(d, v.uom); if (!simpleUnits(d).some(x => x.code === u)) addUnit(d, { code: u, whole: !['KG', 'MTR', 'LTR'].includes(u) }) }
@@ -562,19 +704,36 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
         name: v.name?.trim(), barcode: codesIn(v.barcode)[0], category: v.category?.trim(), group: v.group?.trim(), cost: n(v.cost), price: n(v.price), reorderLevel: n(v.reorderLevel), minPrice: n(v.minPrice),
         brand: v.brand?.trim(), hsCode: v.hsCode?.trim(), origin: v.origin?.trim().toUpperCase(), shelfLifeDays: n(v.shelfLifeDays),
         batchTracked: v.batchTracked ? yes(v.batchTracked) : undefined, serialTracked: v.serialTracked ? yes(v.serialTracked) : undefined,
+        partNumber: v.partNumber?.trim(), oldCode: v.oldCode?.trim(), bin: v.bin?.trim(), description: v.description?.trim(), hasExpiry: v.hasExpiry ? yes(v.hasExpiry) : undefined,
+        taxCode: v.vat?.trim() ? taxIn(v.vat, o.taxCodes) : undefined,
       })
+      const cur = itemOf(d, v), word = v.kind?.trim() ? kindIn(v.kind) : undefined
+      if (o.catalogue && word !== undefined) patch.kind = word || undefined
+      const node = d.catalogue && !byLists(d, v, cur) ? fileIn(d, v, cur).node : undefined
+      if (node) {
+        // as the server fills them in: the first two levels are the stock category and the stock group
+        const [top, second] = chainOf(d.catalogue!.nodes, node.id)
+        Object.assign(patch, { catId: node.id, category: top?.listCode ?? top?.name ?? '', group: second?.listCode ?? '' })
+      }
+      const spec = specIn(d, v, node?.id ?? cur?.catId).spec
+      if (Object.keys(spec).length) {
+        const kept = Object.entries(cur?.spec ?? {}).filter(([k]) => !specValue(spec, k))
+        patch.spec = { ...Object.fromEntries(kept), ...spec }
+      }
       if (r.status === 'update') { updateItem(d, d.items.find(i => i.sku.toUpperCase() === sku)!.sku, patch); res.updated++ }
       else {
+        // the server has the category and the group on lists of their own: a category is not a group, so a blank group stays blank there
         const category = patch.category || (o.catalogue ? '' : 'General')
-        addItem(d, { name: sku, barcode: '', cost: 0, price: 0, reorderLevel: 0, ...patch, sku, uom: v.uom ? unitCode(d, v.uom) : 'PCS', category, group: patch.group || category })
+        addItem(d, { name: sku, barcode: '', cost: 0, price: 0, reorderLevel: 0, ...patch, sku, uom: v.uom ? unitCode(d, v.uom) : 'PCS', category, group: patch.group || (o.catalogue ? '' : category) })
         res.created++
       }
       const packs = packsIn(d, v)
       withCodes(d.items.find(i => i.sku.toUpperCase() === sku)!, d.items.find(i => i.sku.toUpperCase() === sku)!.uom, codesIn(v.barcode))
-      if (packs.length) {
+      const buy = v.buyUom?.trim() ? unitCode(d, v.buyUom) : undefined, sell = v.sellUom?.trim() ? unitCode(d, v.sellUom) : undefined
+      if (packs.length || buy || sell) {
         for (const p of packs) if (!simpleUnits(d).some(x => x.code === p.uom)) addUnit(d, { code: p.uom, whole: true })
         const it = d.items.find(i => i.sku.toUpperCase() === sku)!
-        saveItemUnits(d, it.sku, mergePacks(it.uoms, packs), it.buyUom, it.sellUom)
+        saveItemUnits(d, it.sku, mergePacks(it.uoms, packs), buy ?? it.buyUom, sell ?? it.sellUom)
         for (const p of packs) withCodes(it, p.uom, p.codes)
       }
       res.refs.push(sku)
@@ -585,6 +744,8 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
         open.push({ sku, wh: wh.id, qty: q, cost: n(v.openingRate) || it.cost })
       }
     })
+    // the browser demo keeps its families in the books; on the server they are made through its own calls (importServer.ts)
+    if (!o.catalogue) for (const p of plans) joinDemoFamily(d, p)
     if (open.length) res.posted.push(postOpeningStock(d, { date: o.date, lines: open, note: 'Imported with the items' }, by).no)
   }
 
@@ -705,12 +866,14 @@ export function previewBundle(d: Data, parts: ImportPart[], o: ImportOptions, by
 
 /* ---------------- templates and current data ---------------- */
 export const templateHeader = (k: ImportKind) => importDef(k).cols.map(c => c.label + (c.required ? ' *' : ''))
+const familyName = (d: Data, i: Item) => { const sku = i.variantOf ?? i.familySku; return sku ? [...d.items, ...(d.inactiveItems ?? [])].find(x => x.sku === sku)?.name ?? sku : '' }
 /** The records already here, in the template's columns: download, correct in Excel and import back. */
 export function exportRows(d: Data, k: ImportKind): string[][] {
   const S = (v: unknown) => (v == null ? '' : String(v))
   const yn = (b?: boolean) => (b ? 'Yes' : 'No')
   if (k === 'items') return d.items.filter(i => !i.hasVariants).map(i => [i.sku, i.name, unitBarcodes(i, i.uom).join(', '), i.uom, i.category, i.group, S(i.cost), S(i.price), S(i.reorderLevel), S(i.minPrice), S(i.brand), S(i.hsCode), S(i.origin), yn(i.batchTracked), S(i.shelfLifeDays || ''), yn(i.serialTracked), '', '', '',
-    ...[0, 1].flatMap(k => { const u = [...(i.uoms ?? [])].sort((a, b) => a.factor - b.factor)[k]; return u ? [u.uom, S(u.factor), unitBarcodes(i, u.uom).join(', '), S(u.price)] : ['', '', '', ''] })])
+    ...[0, 1, 2].flatMap(k => { const u = [...(i.uoms ?? [])].sort((a, b) => a.factor - b.factor)[k]; return u ? [u.uom, S(u.factor), unitBarcodes(i, u.uom).join(', '), S(u.price)] : ['', '', '', ''] }),
+    KIND_LABEL[i.kind ?? ''], i.catId ? chainOf(d.catalogue?.nodes ?? [], i.catId)[2]?.name ?? '' : '', S(i.buyUom), S(i.sellUom), ...attrCells(d, i), familyName(d, i), taxName(i.taxCode), S(i.partNumber), S(i.oldCode), S(i.bin), i.batchTracked ? yn(i.hasExpiry) : '', S(i.description)])
   if (k === 'customers' || k === 'suppliers') return d[k].filter(p => !p.internal).map(p => [p.code, p.name, p.contact, p.phone, p.email, p.city, p.trn, S(p.creditDays), ...(k === 'customers' ? [S(p.creditLimit || ''), S(p.category)] : []), p.currency ?? currencyCode(), '', '', '', '',
     ...(k === 'customers' ? [p.tin, p.peppolId, ZONE_LABEL[p.partyZone ?? ''] ?? '', p.freeZoneNo, p.dlnIssuer, p.dln, p.dinIssuer, p.din, p.agencyId, p.legalAgencyId, p.tradeLicenceNo, p.agencyName, p.ctNo, p.tradeLicenceExpiry].map(S) : [])])
   if (k === 'employees') return d.employees.map(e => [e.no, e.name, e.nationality, e.department, e.designation, d.branches.find(b => b.id === e.branchId)?.code ?? '', e.joinDate, e.email, e.phone, S(e.basic), S(e.housing), S(e.transport), S(e.other), S(e.eidNo), e.eidExpiry, e.visaExpiry, e.passportExpiry, e.laborCardNo, e.bank, e.iban, e.routingCode, S(e.leaveBalance), e.status])

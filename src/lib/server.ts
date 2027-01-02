@@ -193,7 +193,7 @@ async function all<T>(path: string, read: <R>(method: 'GET', path: string) => Pr
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { moreBarcodes?: { uom: string; barcode: string }[] | null; unapproved?: boolean; ledgers?: import('./itemLedgers').ItemLedgers | null; hasVariants?: boolean; pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
+interface SItem { variantOf?: string | null; moreBarcodes?: { uom: string; barcode: string }[] | null; unapproved?: boolean; ledgers?: import('./itemLedgers').ItemLedgers | null; hasVariants?: boolean; pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string | null; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; taxCode?: string | null; brand?: string; division?: string; department?: string; itemType?: string }
 type SFreeze = Omit<Freeze, 'late'> & { late?: { days: number; count: number; amount: string; docNo: string } }
 interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { department?: string; freezeDays?: number | null; onStop?: boolean; freeze?: SFreeze | null; unapproved?: boolean; mergedInto?: string | null; mergedOn?: string | null; priceListId?: string | null; defaultDiscount?: string | null; customerGroupId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; allowedCurrencies?: string[]; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
@@ -244,6 +244,7 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   ...(i.kind === 'service' || i.kind === 'nonstock' ? { kind: i.kind } : {}), ...(i.ledgers && Object.keys(i.ledgers).length ? { ledgers: i.ledgers } : {}), ...(i.paper ? { paper: i.paper } : {}),
   ...(i.catId ? { catId: i.catId } : {}), ...(i.spec && Object.keys(i.spec).length ? { spec: i.spec } : {}),
   ...(i.moreBarcodes?.length ? { moreBarcodes: i.moreBarcodes } : {}),
+  ...(i.variantOf ? { familySku: i.variantOf } : {}),
   // BR-59: the item's own picture, and its family's (shown when a variant has none of its own)
   ...(i.pictureId ? { pictureId: i.pictureId } : {}), ...(i.familyPictureId ? { familyPictureId: i.familyPictureId } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
@@ -1347,6 +1348,8 @@ export function itemBody(i: Item) {
     // only a stock item is tracked by serial (a service or non-stock item never is, even if the box was ticked before it changed)
     serialTracked: !i.kind && !!i.serialTracked, serialPrefix: !i.kind && i.serialTracked ? (i.serialPrefix ?? '').trim().toUpperCase() : '', bin: i.bin?.trim() ?? '',
     color: i.color ?? '', finish: i.finish ?? '', size: i.size ?? '',
+    // the item's VAT (the item import fills it in): left out, a new item gets the standard rate and another keeps its own
+    ...(i.taxCode ? { taxCode: i.taxCode } : {}),
     ...(i.hasExpiry !== undefined ? { hasExpiry: !!i.hasExpiry && !!i.batchTracked } : {}),
     ...(i.costCentre !== undefined ? { costCentre: i.costCentre } : {}), ...(i.fields ? { attrs: i.fields } : {}),
     // a unit's further barcodes: left out, the server keeps those the item has
@@ -2120,7 +2123,7 @@ export type CatAttrIn = { name: string; unit: string; kind: CatAttr['kind']; opt
 export const catAttrNewOnServer = (catId: string, a: CatAttrIn) => api<CatAttr>('POST', `/item-categories/${encodeURIComponent(catId)}/attributes`, a)
 export const catAttrUpdateOnServer = (a: CatAttr, ch: Partial<CatAttrIn> & { active?: boolean }) =>
   api<CatAttr>('PUT', `/item-category-attributes/${encodeURIComponent(a.id)}`, { name: a.name, unit: a.unit, kind: a.kind, options: a.options, required: a.required, filterable: a.filterable, sort: a.sort, active: a.active, ...ch, version: a.version })
-export interface FamilyIn { sku: string; name: string; brand: string; description: string; catId: string | null; spec: Record<string, string>; uom: string; cost: string; price: string; category?: string
+export interface FamilyIn { sku: string; name: string; brand: string; description: string; catId: string | null; spec: Record<string, string>; uom: string; cost: string; price: string; category?: string; taxCode?: string
   attributes: { name: string; values: { value: string }[] }[]
   variants: { values: Record<string, string>; sku: string; name: string; barcode?: string; uom?: string; cost?: string; price?: string; description?: string }[] }
 export const createFamilyOnServer = (b: FamilyIn) => api<STemplate & { made: string[] }>('POST', '/item-templates', b)

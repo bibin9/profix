@@ -128,6 +128,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'A warehouse belongs to a branch, so add the branch first.': 'كل مستودع يتبع فرعاً، لذلك أضف الفرع أولاً.',
   'How do I bring in many records from Excel or Tally?': 'كيف أستورد سجلات كثيرة من إكسل أو تالي؟',
   'Use Data Import. Every row is checked first, and nothing is saved until you click Import.': 'استخدم استيراد البيانات. يُفحص كل صف أولاً ولا يُحفظ شيء حتى تضغط استيراد.',
+  'Can I import items with their category, packs, colours and sizes from one Excel sheet?': 'هل يمكنني استيراد الأصناف مع الفئة والعبوات والألوان والمقاسات من ورقة إكسل واحدة؟',
+  'Yes. The items template has a column for each: three category levels, three packs, four attributes and the product family. Categories and attributes you do not have yet are added with one click.': 'نعم. في قالب الأصناف عمود لكل منها: ثلاثة مستويات للفئة، وثلاث عبوات، وأربع خصائص، وعائلة المنتج. الفئات والخصائص غير الموجودة لديك تُضاف بضغطة واحدة.',
   'How do I move from Tally to PROfix?': 'كيف أنتقل من تالي إلى PROfix؟',
   'Export All Masters from Tally as one XML file and choose it in Data Import. You check everything before it is saved.': 'صدّر All Masters من Tally كملف XML واحد واختره في استيراد البيانات. تراجع كل شيء قبل حفظه.',
   'Why do the opening balances from Tally not agree?': 'لماذا لا تتطابق الأرصدة الافتتاحية من تالي؟',
